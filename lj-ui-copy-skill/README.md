@@ -14,8 +14,11 @@
 # 规则契约与正反夹具自检（要求 misses=0，退出码 0）
 python scripts/gate.py --selfcheck
 
-# 扫描目录或单文件（提示模式，默认退出码 0）
+# 扫描目录或单文件（提示模式，默认退出码 0；HTML/Vue/Svelte 自动跳过 <style> 块）
 python scripts/gate.py scan ./src/components
+
+# 单文件 HTML / JS 动态渲染页运行态探测（可选依赖 playwright，自动识别 Edge/Chrome）
+python scripts/gate.py dom ./index.html
 
 # 仅扫描 git 改动新增行
 python scripts/gate.py scan --diff .

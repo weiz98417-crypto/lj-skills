@@ -24,6 +24,8 @@ description: On-demand UI microcopy critic for frontend code and specs: apply th
 ```bash
 python scripts/gate.py scan "<目录或文件>"
 python scripts/gate.py scan --diff "<git仓库路径>"
+# 单文件 HTML 或 JS 动态渲染页面：静态扫会自动跳过 <style> 块，但看不到动态节点，改用运行态探测
+python scripts/gate.py dom "<HTML文件或URL>"
 ```
 
 若当前 harness 有浏览器预览 / Playwright / DevTools 工具，**同时**读取目标页面的：

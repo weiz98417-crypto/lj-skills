@@ -88,6 +88,13 @@ def load_rules(path):
     return data, compiled
 
 
+def blank_style_blocks(text):
+    """把 <style>...</style> 内部置空并保留换行，避免 CSS 声明误命中，同时不漂移行号。"""
+    def _repl(m):
+        return re.sub(r"[^\n]", "", m.group(0))
+    return re.sub(r"<style\b[^>]*>.*?</style>", _repl, text, flags=re.IGNORECASE | re.DOTALL)
+
+
 def scan_lines(relpath, lines, compiled):
     hits = []
     for lineno, line in lines:
@@ -181,7 +188,10 @@ def cmd_scan(args):
             for fp in files:
                 relp = os.path.relpath(fp, base).replace("\\", "/")
                 with open(fp, encoding="utf-8", errors="replace") as fh:
-                    lines = list(enumerate(fh.read().splitlines(), 1))
+                    raw = fh.read()
+                if os.path.splitext(fp)[1].lower() in {".html", ".htm", ".vue", ".svelte"}:
+                    raw = blank_style_blocks(raw)
+                lines = list(enumerate(raw.splitlines(), 1))
                 hits.extend(scan_lines(relp, lines, compiled))
     except ValueError as exc:
         print("SCAN-ERROR %s" % exc)
@@ -193,6 +203,98 @@ def cmd_scan(args):
         file_count, len(compiled), len(hits), "diff" if args.diff else "path"))
     if args.strict and hits:
         return 1
+    return 0
+
+
+def cmd_dom(args):
+    """运行态 DOM 与无障碍树探测（可选依赖 playwright；未安装时明说并退出 2）。"""
+    try:
+        from playwright.sync_api import sync_playwright
+    except Exception:
+        print("DOM-UNAVAILABLE: 未安装 playwright（pip install playwright）；纯静态 HTML 可继续用 scan 模式。")
+        return 2
+
+    target = args.target
+    if re.match(r"^https?://", target, re.I) or target.lower().startswith("file://"):
+        url = target
+    elif os.path.isfile(target):
+        url = "file:///" + os.path.abspath(target).replace("\\", "/")
+    else:
+        print("DOM-ERROR: 目标文件或 URL 不存在: %s" % target)
+        return 2
+
+    with sync_playwright() as p:
+        browser = None
+        last_err = None
+        for ch in ("msedge", "chrome", None):
+            try:
+                kw = {"channel": ch} if ch else {}
+                browser = p.chromium.launch(**kw)
+                break
+            except Exception as exc:
+                last_err = exc
+        if browser is None:
+            print("DOM-UNAVAILABLE: 找不到可用的 Edge/Chrome/Chromium (%s)" % last_err)
+            return 2
+        page = browser.new_page(viewport={"width": args.width, "height": args.height})
+        page.goto(url, wait_until="networkidle")
+        report = page.evaluate("""() => {
+          const smallByFs = {};
+          let smallCount = 0;
+          const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT);
+          let el;
+          while ((el = walker.nextNode())) {
+            if (['SCRIPT','STYLE','NOSCRIPT','SVG','PATH'].includes(el.tagName)) continue;
+            const txt = Array.from(el.childNodes)
+              .filter(n => n.nodeType === 3)
+              .map(n => n.nodeValue.trim())
+              .filter(Boolean)
+              .join(' ');
+            if (!txt) continue;
+            const cs = getComputedStyle(el);
+            if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) === 0) continue;
+            const rect = el.getBoundingClientRect();
+            if (rect.width === 0 || rect.height === 0) continue;
+            const fs = Math.round(parseFloat(cs.fontSize) * 10) / 10;
+            if (fs <= 13.5) {
+              smallCount += 1;
+              smallByFs[fs] = (smallByFs[fs] || 0) + 1;
+            }
+          }
+          const unlabeledInputs = [];
+          for (const inp of document.querySelectorAll('input, textarea, select')) {
+            if (inp.type === 'hidden') continue;
+            const id = inp.id;
+            const hasLabel = id && !!document.querySelector('label[for="' + CSS.escape(id) + '"]');
+            const wrapped = !!inp.closest('label');
+            const aria = inp.getAttribute('aria-label') || inp.getAttribute('aria-labelledby');
+            if (!hasLabel && !wrapped && !aria) {
+              unlabeledInputs.push({
+                tag: inp.tagName.toLowerCase(),
+                id: id || '',
+                type: inp.type || '',
+                placeholder: (inp.getAttribute('placeholder') || '').slice(0, 60)
+              });
+            }
+          }
+          const stats = {
+            ariaLabels: document.querySelectorAll('[aria-label]').length,
+            ariaDescribedBy: document.querySelectorAll('[aria-describedby]').length,
+            ariaExpanded: document.querySelectorAll('[aria-expanded]').length,
+            srOnly: document.querySelectorAll('.sr-only').length,
+          };
+          return { smallCount, smallByFs, unlabeledInputs, stats };
+        }""")
+        aria_snap = page.locator("body").aria_snapshot()
+        browser.close()
+
+    print("  small_by_fs=%s" % dict(sorted(report["smallByFs"].items())))
+    print("  a11y_attrs=%s" % report["stats"])
+    for item in report["unlabeledInputs"]:
+        print("  UNLABELED-INPUT <%s id=%r type=%r placeholder=%r>" % (
+            item["tag"], item["id"], item["type"], item["placeholder"]))
+    print("UI-COPY-DOM small=%d unlabeled_inputs=%d aria_chars=%d" % (
+        report["smallCount"], len(report["unlabeledInputs"]), len(aria_snap)))
     return 0
 
 
@@ -277,6 +379,21 @@ def cmd_selfcheck(args):
     case("catch loose-helper-prop", lambda: "loose-helper-prop" in dirty_ids)
     case("clean semantic aria yields 0 hits", lambda: len(clean_hits) == 0)
 
+    # 4. HTML <style> blocks ignored while line numbers stay exact and inline style still hits
+    sample_html = (
+        "<!doctype html>\n"
+        "<style>\n"
+        ".muted { font-size: 12px; }\n"
+        "</style>\n"
+        "<body>\n"
+        "<p style=\"font-size: 12px\">redundant</p>\n"
+        "</body>\n"
+    )
+    stripped_lines = list(enumerate(blank_style_blocks(sample_html).splitlines(), 1))
+    html_hits = scan_lines("sample.html", stripped_lines, compiled)
+    case("strip <style> ignores CSS block", lambda: all(h[1] != 3 for h in html_hits))
+    case("strip <style> preserves body line number", lambda: any(h[1] == 6 and h[2] == "muted-or-small-text" for h in html_hits))
+
     print("[ui-copy-selfcheck] checks=%d misses=%d" % (counted[0], len(fails)))
     for f in fails:
         print("  FAIL %s" % f)
@@ -299,6 +416,11 @@ def main():
     p_scan.add_argument("--rules", default=DEFAULT_RULES)
     p_scan.add_argument("--strict", action="store_true", help="有命中时返回非零退出码")
 
+    p_dom = sub.add_parser("dom", help="运行态 DOM 小字与无障碍树探测（单文件 HTML / 动态页，需 playwright）")
+    p_dom.add_argument("target", help="本地 HTML 文件路径或 http(s)/file URL")
+    p_dom.add_argument("--width", type=int, default=1280)
+    p_dom.add_argument("--height", type=int, default=900)
+
     args = ap.parse_args()
     if args.selfcheck:
         sys.exit(cmd_selfcheck(args))
@@ -306,6 +428,8 @@ def main():
         sys.exit(cmd_rules(args))
     if args.cmd == "scan":
         sys.exit(cmd_scan(args))
+    if args.cmd == "dom":
+        sys.exit(cmd_dom(args))
     ap.print_help()
     sys.exit(2)
 

@@ -1,5 +1,15 @@
 # lj-skills 更新日志
 
+## v2.10.1（2026-12-26）
+
+修复 `lj-ui-copy-skill` 在真实单文件 HTML 实测中暴露的两个盲区。
+
+### 修复与增强
+
+- **`gate.py scan` 过滤 `<style>` 块**：扫描 `.html` / `.htm` / `.vue` / `.svelte` 时置空 `<style>...</style>` 内部并保留换行（不漂移行号），消除单文件 HTML 中纯 CSS `font-size: 12px;` 造成的误报；正文内联 `style="font-size: 12px"` 仍会正常命中。
+- **新增 `gate.py dom <HTML文件或URL>`**：可选调用 Playwright（自动探测本机 Edge/Chrome/Chromium）检查 JS 动态渲染后的真实 `<= 13.5px` 节点计数、无障碍属性分布、`aria_snapshot` 字符数与未加语义标签的表单输入控件；未安装 Playwright 时明确提示并退出 2，核心 `scan` / `rules` 仍保持纯标准库零依赖。
+- `--selfcheck` 新增 `<style>` 过滤与行号保留两格断言（11 → 13 格，`misses=0`）。
+
 ## v2.10.0（2026-12-26）
 
 新增按需 UI 微文案减法审查技能，并将跨运行时路径探测对齐到 2026 `agentskills.io` 标准目录 `~/.agents/skills`。
