@@ -28,8 +28,8 @@ TOP_KEYS = {"schema", "default_line", "shared", "lines"}
 SHARED_KEYS = {"required", "enums"}
 LINE_KEYS = {"skill_dir", "label", "validator", "required", "enums", "id_re", "id_shape",
              "kb_dir_rel", "kb_prefix", "example_id", "case_heading_re", "case_line_re",
-             "benchmark_word_re", "schema_doc", "quant_hint", "atoms_rel", "link_probe",
-             "link_probe_note", "validator_cmd", "ground"}
+             "benchmark_word_re", "schema_doc", "quant_hint", "atoms_rel", "extra_atoms_rel",
+             "link_probe", "link_probe_note", "validator_cmd", "ground"}
 GROUND_KEYS = {"atoms", "material", "archives", "report"}
 # 这些字段允许显式为 null：id_re/id_shape 是 industry 档的既有行为（那条线没有编号形状判据），
 # 其余是「这条线不适用」的占位。允许 null 的清单本身就是要拦人的那道：
@@ -109,6 +109,10 @@ def validate(reg):
         atoms_rel = entry.get("atoms_rel")
         if atoms_rel is not None and (not isinstance(atoms_rel, list) or not atoms_rel):
             errs.append("%s: atoms_rel 应为非空列表" % name)
+        extra_atoms_rel = entry.get("extra_atoms_rel")
+        if extra_atoms_rel is not None and (not isinstance(extra_atoms_rel, list)
+                                            or not all(isinstance(x, str) and x for x in extra_atoms_rel)):
+            errs.append("%s: extra_atoms_rel 应为非空字符串列表" % name)
     default = reg.get("default_line")
     if default and default not in lines:
         errs.append("default_line=%r 不在 lines 里" % default)

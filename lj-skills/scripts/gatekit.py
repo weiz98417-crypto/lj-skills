@@ -258,6 +258,20 @@ class Gate(object):
                 else self.state_dir_default
         return os.path.join(os.path.expanduser("~"), ".lj-skills")
 
+    def is_state_path(self, path):
+        """统一大小写不敏感匹配 state 文件名（防 Windows NTFS 大小写绕过）。"""
+        if not self.state_filename:
+            return False
+        base = os.path.basename(str(path or "").replace("\\", "/")).lower()
+        return base == self.state_filename.lower()
+
+    def is_ledger_path(self, path):
+        """统一大小写不敏感匹配旁路账本文件名（防 Windows NTFS 大小写绕过）。"""
+        if not self.ledger_filename:
+            return False
+        base = os.path.basename(str(path or "").replace("\\", "/")).lower()
+        return base == self.ledger_filename.lower()
+
     def state_path(self):
         return os.path.join(self.state_dir(), self.state_filename)
 

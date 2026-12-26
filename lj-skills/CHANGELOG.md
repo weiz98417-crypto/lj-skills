@@ -1,5 +1,36 @@
 # lj-skills 更新日志
 
+## v2.11.0（2026-12-26）
+
+围绕「运行时取证效率」「确定性计算与交付闭环」「门禁单进程化」与 `intended-vs-implemented` 根因修复完成一次系统升级。
+
+### 性能与门禁底座
+
+- **单进程门禁调度器（`lj-skills/assets/lj-gate.py`）**：改为内存 O(1) 路由 + 按需 `importlib` 载入 + 异常隔离，消除无关文件写入与检索计数时的 6 子进程空转（无关写入实测 `712.9ms → 40.3ms`，`WebSearch`/`Skill` 计数 `604–617ms → 38–48ms`）。
+- **修复 Windows `lj-gate.cmd` 静默失效（`build-plugin.py`）**：改为实测 `python -S` → `py -3 -S` → `python` 回退链，避免有 `py.exe` 启动器但未注册 Python 时打印 `Python 3 not found!` 并静默跳过门禁。
+- **修复 `lj-proposal-skill` 大小写绕过风险（`gatekit.py`）**：下沉 `Gate.is_state_path()` / `Gate.is_ledger_path()`（统一 basename + `.lower()`），拦截 Windows NTFS 下 `STATE-PROPOSAL.JSON` / `PROPOSAL-CALLS.JSONL` 绕过写入。
+- **`refcheck.py` 线性标题索引 + `audit.py` 并发体检**：`material_entry()` 提速 18.4×–50.2×（783/783 原子零字节差异）；`audit.py` 纳入全部新建/升级脚本离线自检并并发执行（33 项体检实测 `< 1s`）。
+
+### 检索层与跨线契约
+
+- **新增零依赖两段式原子检索层（`lj-skills/scripts/atoms_query.py`）**：提供 `catalog` / `search` / `get` / `stats`，并接入 `proposal` / `industry` / `efficiency` / `career` 的 `gate.py query`。单次 5 条 compact 投影较全文缩减 ≥ 100×，查询期自动标注过期状态；`proposal` 统计按口径拆分 `budget` / `award`、兼容 `(万元)` 括号单位并按项目号/URL 去重；`lines_registry.py` / `lines.json` 新增 `extra_atoms_rel` 将 `industry` 私有 `atoms.jsonl` 纳入运行时检索。
+- **新增跨线交接契约（`lj-skills/scripts/handoff.py`）**：支持 `export` / `validate` / `show`（含 `--radar` / `--cost`）；合法原子 ID 正则从 `lines.json` 推导，排除 `[GPT-4o]` / `[ISO-8601]` 等误匹配。
+- **补全 `lj-ui-copy-skill` 路由与 README 收录**。
+
+### 各技能确定性工具补齐
+
+- **`lj-tech-radar/scripts/data_sources.py`**：新增 `github`、`pypi`、`npm`（scoped 包 URL 编码读取 `dist-tags.latest`）与并发 `batch` 模式，全部经由 `emit_rows` 出处守卫。
+- **`lj-proposal-skill`**：新增 `roi_calc.py`（统一 `avg3y` 主口径分母，三场景与敏感性表恒等）与 `export_pdf.py`（Markdown → A4 HTML/PDF，支持 `<ol>` / `<pre><code>` / `http(s)|mailto` 安全链接白名单）。
+- **`lj-career-skill`**：新增 `resume_qa.py`（HTML→PDF + 页数/末页填充率/最小字号/`print_clean` 禁词联合验收）与 `retry_scheduler.py`（严格对齐 `references/retry.md` 字段，自动排除 `verified` 并防范同轴假变体与计数矛盾）。
+- **`lj-product-skill`**：新增跨平台 `product_cli.py`（`init` / `progress` / `freeze` / `check-refs` / `impact` 下游级联影响 BFS / `export`，剥离日期避免假断链）。
+- **`lj-industry-skill`**：新增 `readiness_calc.py`（CSV/JSON 数据完整性探针 + 确定性加权评分与 TCO 汇总）。
+- **`lj-efficiency-skill`**：新增 `scaffold_gen.py`（生成 `n8n` / `dify` / `python` 起步脚手架）并在 `implementation-templates.md` 补齐 L4 团队 Agent 编排蓝图（模板 I）。
+- **`lj-ui-copy-skill`**：`gate.py` 新增 `anti-escape` git diff 反逃逸审查（支持跨行 `<button>` 重组、`13.x–14px` 逃逸检测与未跟踪文件提醒）。
+
+### 资产瘦身
+
+- 原位优化 `lj-career-skill/references/templates/fictional-resume-photo.png`（1.88 MB → 180 KB，452×640，保留原文件名），交付 zip 由 3.27 MB 降至 1.65 MB。
+
 ## v2.10.1（2026-12-26）
 
 修复 `lj-ui-copy-skill` 在真实单文件 HTML 实测中暴露的两个盲区。

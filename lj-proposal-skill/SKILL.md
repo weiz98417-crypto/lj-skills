@@ -182,6 +182,8 @@ jq '.soe_mode = "<判定结果>" | .checkpoints_passed += ["soe_checked"] | .cur
 **不要**把一家单位的成交价讲成行业普遍水平——原子条目自己写着能不能当行业基准，照那一列说。
 复核这一段的命令：`python scripts/gate.py atoms "$HOME/lj-projects/<项目名>/一页纸-<项目名>.md"`
 
+> **新增确定性工具**：取证查 `python scripts/gate.py query search --q "<关键词>" --limit 5`（再用 `get --id <id> --full` 核盲区）或 `query stats`（看采购金额 P25/P50/P75）；ROI/三场景/3年现金流/敏感性表一律跑 `python scripts/roi_calc.py` 计算，不心算；一页纸定稿后可用 `python scripts/export_pdf.py <一页纸.md>` 导出 A4 打印 HTML/PDF。
+
 这层的实测边界：307 条里 306 条是单个采购包、单个开标日或单份公示，`benchmark_use` 只有 `jl-g13` 一条算区域参照，其余全为 `no`；带"替代前耗时"读数的 0 条。所以【同行对标】只作量级线索，报数走自下而上测算，绩效目标与采购需求里的每个数字都要能对到你们自己的并发、用量、台数口径。
 
 ### 输出格式

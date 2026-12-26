@@ -941,12 +941,12 @@ def mode_prewrite():
     target = tool_input.get("file_path") or tool_input.get("path") or ""
     base = os.path.basename(str(target).replace("\\", "/"))
 
-    if base == LEDGER_FILENAME:
+    if G().is_ledger_path(target):
         # 账本只由 count 模式（hooks 注册的那条命令）追加；模型能手写它，计数层就白搭了
         deny_reason("lj-proposal-skill 门禁：%s 是 hook 记账的旁路账本，不接受直接写入"
                     "（新增、改写、删行都不行）。%s" % (LEDGER_FILENAME, CHECK_KEYS_MSG))
 
-    is_state = base == STATE_FILENAME
+    is_state = G().is_state_path(target)
     if not is_state and not is_gated_doc(target):
         hook_exit()                      # 不是本技能管的东西，别插一脚
 
@@ -1502,7 +1502,27 @@ def gatekit_missing_exit():
     sys.exit(1)
 
 
+def _run_query_cli(line_name, argv):
+    import importlib.util
+    gk_path = gatekit_path()
+    q_path = os.path.join(os.path.dirname(gk_path), "atoms_query.py") if gk_path else None
+    if not q_path or not os.path.isfile(q_path):
+        sys.stderr.write("[gate.py query] 找不到 atoms_query.py\n")
+        sys.exit(2)
+    spec = importlib.util.spec_from_file_location("lj_atoms_query", q_path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    rest = list(argv)
+    if not rest or rest[0].startswith("-"):
+        rest = ["search"] + rest
+    if "--line" not in rest and "--selfcheck" not in rest:
+        rest += ["--line", line_name]
+    sys.exit(mod.main(rest))
+
+
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "query":
+        _run_query_cli("proposal", sys.argv[2:])
     if GK is None:
         gatekit_missing_exit()
     G().run(

@@ -428,7 +428,7 @@ jq '.checkpoints_passed += ["implementation_planned"]' \
 - `references/tech-stack-guide.md`：工具清单（**搜索起点，非推荐清单**）
 - `references/workflow-ai-samples.md`：厂商官方定价页与文档的素材层（原子条目的原文在这里，含使用纪律与已知盲区）
 - `references/output-templates.md`：诊断报告与架构方案两份样板（字段名与闸口对齐）；出稿前读
-- `references/atoms-workflow-ai.jsonl`：上面那层拆成的知识原子，一行一条。每条带原文原话、发布方、可回访链接、访问日期、能不能当行业基准、失效条件；引用要标编号，复核走 `python scripts/gate.py atoms`
+- `references/atoms-workflow-ai.jsonl`：上面那层拆成的知识原子，一行一条。检索统一走 `python scripts/gate.py query search --q "<关键词>" --limit 5`（自动标记过期项）；生成 L2/L3 起步原型走 `python scripts/scaffold_gen.py --target n8n|dify|python --name "<流程名>"`；每条带原文原话、发布方、可回访链接、访问日期、能不能当行业基准、失效条件；引用要标编号，复核走 `python scripts/gate.py atoms`
 - `references/implementation-templates.md`：各层级实施模板
 - `references/workflow-templates.md`：岗位工作流模板库
 - `references/case-studies/index.md`：16个真实落地案例

@@ -573,6 +573,14 @@ def mode_selfcheck(argv):
     sneaky, _ = _unwired_renderers(u"def render_foo(row):\n    return [u'[x]']\n")
     check(u"反向对照：绕过 emit_rows 的新渲染函数会被抓到", sneaky == [u"render_foo"],
           u",".join(sneaky))
+    check(u"batch spec 解析：合法与非法形状",
+          _parse_batch_spec("github:vllm-project/vllm") == ("github", "vllm-project/vllm")
+          and _parse_batch_spec("pypi:torch") == ("pypi", "torch")
+          and _parse_batch_spec("bad-spec") == (None, None)
+          and _parse_batch_spec("unknown:x") == (None, None))
+    check(u"scoped npm 包 URL 正确编码",
+          _npm_api_url("@types/node") == "https://registry.npmjs.org/%40types%2Fnode"
+          and _npm_api_url("n8n") == "https://registry.npmjs.org/n8n")
 
     if not offline:
         for label, call in (
@@ -675,9 +683,350 @@ def _parse_common(argv, default_limit):
     return name, limit, exact, as_json, only
 
 
-USAGE = u"用法: data_sources.py pricing <模型名> [--limit N] [--exact] [--json] | " \
-        u"eol <产品名> [--only N] [--json] | selfcheck [--offline]"
-MODES = ("pricing", "eol", "selfcheck")
+USAGE = (u"用法: data_sources.py pricing <模型名> [--limit N] [--exact] [--json] | "
+         u"eol <产品名> [--only N] [--json] | "
+         u"github <owner/repo> [--json] | pypi <包名> [--json] | npm <包名> [--json] | "
+         u"batch <kind:target>... [--json] | selfcheck [--offline]")
+MODES = ("pricing", "eol", "github", "pypi", "npm", "batch", "selfcheck")
+
+
+def _days_since(iso_str, as_of_dt):
+    if not isinstance(iso_str, str) or len(iso_str) < 10:
+        return None
+    try:
+        dt = datetime.strptime(iso_str[:10], "%Y-%m-%d").date()
+        return max(0, (as_of_dt.date() - dt).days)
+    except ValueError:
+        return None
+
+
+def _fetch_github_data(repo_slug):
+    slug = (repo_slug or "").strip().strip("/")
+    if not re.match(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$", slug):
+        return None, EXIT_USAGE, u"github 参数必须是 owner/repo 形状，收到：%r" % (repo_slug,)
+    from concurrent.futures import ThreadPoolExecutor
+    repo_url = "https://api.github.com/repos/%s" % slug
+    rel_url = "https://api.github.com/repos/%s/releases/latest" % slug
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f_repo = pool.submit(http_get, repo_url, 20)
+        f_rel = pool.submit(http_get, rel_url, 20)
+        st, body, hdr, elapsed, err = f_repo.result()
+        r_st, r_body, _r_hdr, _r_el, _r_err = f_rel.result()
+    fetched_at = stamp_now()
+    if st == 404:
+        return None, EXIT_MISS, u"未命中：GitHub 仓库 %s 返回 404（访问日期 %s）" % (slug, fetched_at)
+    if err or st != 200 or not body:
+        return None, EXIT_CHANNEL, u"通道受阻：%s → HTTP %s（%s）" % (repo_url, st, err or u"空响应")
+    try:
+        meta = json.loads(body.decode("utf-8", "replace"))
+    except Exception as exc:
+        return None, EXIT_CHANNEL, u"GitHub 仓库返回解析失败：%s" % exc
+    rel = {}
+    if r_st == 200 and r_body:
+        try:
+            rel = json.loads(r_body.decode("utf-8", "replace"))
+        except Exception:
+            rel = {}
+    as_of_dt = datetime.strptime(fetched_at, "%Y-%m-%dT%H:%M:%SZ")
+    pushed = meta.get("pushed_at")
+    rel_pub = rel.get("published_at") if isinstance(rel, dict) else None
+    lic = (meta.get("license") or {}).get("spdx_id") if isinstance(meta.get("license"), dict) else None
+    row = {
+        "repo": meta.get("full_name") or slug,
+        "archived": bool(meta.get("archived")),
+        "disabled": bool(meta.get("disabled")),
+        "stars": meta.get("stargazers_count"),
+        "open_issues": meta.get("open_issues_count"),
+        "license": lic or u"未标明",
+        "pushed_at": pushed,
+        "days_since_push": _days_since(pushed, as_of_dt),
+        "latest_release": rel.get("tag_name") if isinstance(rel, dict) else None,
+        "latest_release_at": rel_pub,
+        "days_since_release": _days_since(rel_pub, as_of_dt),
+        "source_url": meta.get("html_url") or ("https://github.com/%s" % slug),
+        "api_url": repo_url,
+        "retrieved_at": fetched_at,
+        "http_status": st,
+        "bytes": len(body),
+        "elapsed_s": round(elapsed, 3),
+        "pin": (hdr.get("ETag") or u"sha256:%s" % short_sha256(body)).strip('"')[:16],
+    }
+    return row, EXIT_OK, None
+
+
+def render_github(row):
+    arch = u"【已归档 ARCHIVED】" if row.get("archived") else u"活跃（未归档）"
+    rel_info = (u"%s（%s，距今 %s 天）" % (row["latest_release"], row.get("latest_release_at") or u"—",
+                                         row.get("days_since_release"))
+                if row.get("latest_release") else u"无正式 Release")
+    return [
+        u"[github %s]" % row["repo"],
+        u"    状态：%s · stars=%s · open_issues=%s · license=%s"
+        % (arch, row.get("stars"), row.get("open_issues"), row.get("license")),
+        u"    最近推送：%s（距今 %s 天）" % (row.get("pushed_at") or u"—", row.get("days_since_push")),
+        u"    最新 Release：%s" % rel_info,
+        u"    取数出处：%s" % row["source_url"],
+        u"    取数访问日期：%s（HTTP %s，%d B，ETag %s）"
+        % (row["retrieved_at"], row["http_status"], row["bytes"], row["pin"]),
+    ]
+
+
+def mode_github(argv):
+    repo_slug, _limit, _exact, as_json, _only = _parse_common(argv, default_limit=1)
+    if not repo_slug:
+        out(u"✘ github 需要 owner/repo 参数。%s" % USAGE)
+        return EXIT_USAGE
+    row, code, err = _fetch_github_data(repo_slug)
+    if code != EXIT_OK:
+        out(u"✘ %s" % err)
+        return code
+    require_provenance(row)
+    if as_json:
+        out(json.dumps({"mode": "github", "entry": row}, ensure_ascii=False, indent=1))
+        return EXIT_OK
+    out(u"# 开源仓库活态读数 · %s" % row["repo"])
+    out(u"\n".join(emit_rows([row], render_github)))
+    return EXIT_OK
+
+
+def _fetch_pypi_data(pkg):
+    name = (pkg or "").strip()
+    if not re.match(r"^[A-Za-z0-9._-]+$", name):
+        return None, EXIT_USAGE, u"pypi 包名不合法：%r" % (pkg,)
+    api_url = "https://pypi.org/pypi/%s/json" % name
+    st, body, hdr, elapsed, err = http_get(api_url, 20)
+    fetched_at = stamp_now()
+    if st == 404:
+        return None, EXIT_MISS, u"未命中：PyPI 上找不到 %s（访问日期 %s）" % (name, fetched_at)
+    if err or st != 200 or not body:
+        return None, EXIT_CHANNEL, u"通道受阻：%s → HTTP %s（%s）" % (api_url, st, err or u"空响应")
+    try:
+        doc = json.loads(body.decode("utf-8", "replace"))
+    except Exception as exc:
+        return None, EXIT_CHANNEL, u"PyPI JSON 解析失败：%s" % exc
+    info = doc.get("info") or {}
+    ver = info.get("version") or ""
+    releases = doc.get("releases") or {}
+    ver_files = releases.get(ver) or []
+    upload_time = None
+    yanked = False
+    if ver_files and isinstance(ver_files, list):
+        times = [f.get("upload_time_iso_8601") or f.get("upload_time") for f in ver_files if isinstance(f, dict)]
+        times = [t for t in times if t]
+        if times:
+            upload_time = max(times)
+        yanked = all(bool(f.get("yanked")) for f in ver_files if isinstance(f, dict))
+    as_of_dt = datetime.strptime(fetched_at, "%Y-%m-%dT%H:%M:%SZ")
+    row = {
+        "package": info.get("name") or name,
+        "version": ver,
+        "upload_time": upload_time,
+        "days_since_release": _days_since(upload_time, as_of_dt),
+        "requires_python": info.get("requires_python") or u"未标明",
+        "license": (info.get("license_expression") or info.get("license") or u"未标明")[:60],
+        "yanked": yanked,
+        "releases_count": len(releases),
+        "source_url": info.get("package_url") or ("https://pypi.org/project/%s/" % name),
+        "api_url": api_url,
+        "retrieved_at": fetched_at,
+        "http_status": st,
+        "bytes": len(body),
+        "elapsed_s": round(elapsed, 3),
+        "pin": (hdr.get("ETag") or u"sha256:%s" % short_sha256(body)).strip('"')[:16],
+    }
+    return row, EXIT_OK, None
+
+
+def render_pypi(row):
+    yank = u"【已撤回 yanked】" if row.get("yanked") else u"正常"
+    return [
+        u"[pypi %s]" % row["package"],
+        u"    最新版本：%s（%s，距今 %s 天）· %s · 历史版本数=%d"
+        % (row.get("version") or u"—", row.get("upload_time") or u"—",
+           row.get("days_since_release"), yank, row.get("releases_count") or 0),
+        u"    Python 要求：%s · license：%s" % (row.get("requires_python"), row.get("license")),
+        u"    取数出处：%s" % row["source_url"],
+        u"    取数访问日期：%s（HTTP %s，%d B，ETag %s）"
+        % (row["retrieved_at"], row["http_status"], row["bytes"], row["pin"]),
+    ]
+
+
+def mode_pypi(argv):
+    pkg, _limit, _exact, as_json, _only = _parse_common(argv, default_limit=1)
+    if not pkg:
+        out(u"✘ pypi 需要包名参数。%s" % USAGE)
+        return EXIT_USAGE
+    row, code, err = _fetch_pypi_data(pkg)
+    if code != EXIT_OK:
+        out(u"✘ %s" % err)
+        return code
+    require_provenance(row)
+    if as_json:
+        out(json.dumps({"mode": "pypi", "entry": row}, ensure_ascii=False, indent=1))
+        return EXIT_OK
+    out(u"# PyPI 包活态读数 · %s" % row["package"])
+    out(u"\n".join(emit_rows([row], render_pypi)))
+    return EXIT_OK
+
+
+def _npm_api_url(pkg_name):
+    """按 npm Registry 规范编码 scoped 包名（@scope/pkg → @scope%2Fpkg），避免 /latest 404/405。"""
+    from urllib.parse import quote
+    return "https://registry.npmjs.org/%s" % quote(pkg_name, safe="")
+
+
+def _fetch_npm_data(pkg):
+    name = (pkg or "").strip()
+    if not re.match(r"^(?:@[a-z0-9._-]+/)?[a-z0-9._-]+$", name, re.I):
+        return None, EXIT_USAGE, u"npm 包名不合法：%r" % (pkg,)
+    api_url = _npm_api_url(name)
+    st, body, hdr, elapsed, err = http_get(api_url, 20)
+    fetched_at = stamp_now()
+    if st == 404:
+        return None, EXIT_MISS, u"未命中：npm 上找不到 %s（访问日期 %s）" % (name, fetched_at)
+    if err or st != 200 or not body:
+        return None, EXIT_CHANNEL, u"通道受阻：%s → HTTP %s（%s）" % (api_url, st, err or u"空响应")
+    try:
+        root_doc = json.loads(body.decode("utf-8", "replace"))
+    except Exception as exc:
+        return None, EXIT_CHANNEL, u"npm JSON 解析失败：%s" % exc
+    dist_tags = root_doc.get("dist-tags") or {}
+    latest_ver = dist_tags.get("latest") or root_doc.get("version") or ""
+    versions = root_doc.get("versions") or {}
+    ver_doc = versions.get(latest_ver) if isinstance(versions, dict) and latest_ver in versions else root_doc
+    times = root_doc.get("time") or {}
+    published_at = times.get(latest_ver) if isinstance(times, dict) else None
+    pkg_name = root_doc.get("name") or ver_doc.get("name") or name
+    row = {
+        "package": pkg_name,
+        "version": latest_ver or u"—",
+        "published_at": published_at,
+        "deprecated": ver_doc.get("deprecated") or None,
+        "license": str(ver_doc.get("license") or root_doc.get("license") or u"未标明")[:60],
+        "homepage": ver_doc.get("homepage") or root_doc.get("homepage") or None,
+        "source_url": "https://www.npmjs.com/package/%s" % pkg_name,
+        "api_url": api_url,
+        "retrieved_at": fetched_at,
+        "http_status": st,
+        "bytes": len(body),
+        "elapsed_s": round(elapsed, 3),
+        "pin": (hdr.get("ETag") or u"sha256:%s" % short_sha256(body)).strip('"')[:16],
+    }
+    return row, EXIT_OK, None
+
+
+def render_npm(row):
+    dep = (u"【已废弃：%s】" % row["deprecated"]) if row.get("deprecated") else u"正常"
+    return [
+        u"[npm %s]" % row["package"],
+        u"    最新版本：%s · %s · license：%s" % (row.get("version"), dep, row.get("license")),
+        u"    取数出处：%s" % row["source_url"],
+        u"    取数访问日期：%s（HTTP %s，%d B，ETag %s）"
+        % (row["retrieved_at"], row["http_status"], row["bytes"], row["pin"]),
+    ]
+
+
+def mode_npm(argv):
+    pkg, _limit, _exact, as_json, _only = _parse_common(argv, default_limit=1)
+    if not pkg:
+        out(u"✘ npm 需要包名参数。%s" % USAGE)
+        return EXIT_USAGE
+    row, code, err = _fetch_npm_data(pkg)
+    if code != EXIT_OK:
+        out(u"✘ %s" % err)
+        return code
+    require_provenance(row)
+    if as_json:
+        out(json.dumps({"mode": "npm", "entry": row}, ensure_ascii=False, indent=1))
+        return EXIT_OK
+    out(u"# npm 包活态读数 · %s" % row["package"])
+    out(u"\n".join(emit_rows([row], render_npm)))
+    return EXIT_OK
+
+
+def _parse_batch_spec(spec):
+    if ":" not in spec:
+        return None, None
+    kind, target = spec.split(":", 1)
+    kind = kind.strip().lower()
+    target = target.strip()
+    if kind not in ("github", "pypi", "npm", "eol", "pricing") or not target:
+        return None, None
+    return kind, target
+
+
+def _run_batch_item(kind, target):
+    if kind == "github":
+        row, code, err = _fetch_github_data(target)
+        return {"spec": "%s:%s" % (kind, target), "kind": kind, "target": target,
+                "rc": code, "entry": row, "error": err}
+    if kind == "pypi":
+        row, code, err = _fetch_pypi_data(target)
+        return {"spec": "%s:%s" % (kind, target), "kind": kind, "target": target,
+                "rc": code, "entry": row, "error": err}
+    if kind == "npm":
+        row, code, err = _fetch_npm_data(target)
+        return {"spec": "%s:%s" % (kind, target), "kind": kind, "target": target,
+                "rc": code, "entry": row, "error": err}
+    if kind == "eol":
+        code, text = _capture(lambda: mode_eol([target, "--json"]))
+        data = json.loads(text) if code == EXIT_OK and text.strip().startswith("{") else None
+        return {"spec": "%s:%s" % (kind, target), "kind": kind, "target": target,
+                "rc": code, "entry": data, "error": None if code == EXIT_OK else text.strip()[:200]}
+    code, text = _capture(lambda: mode_pricing([target, "--limit", "3", "--json"]))
+    data = json.loads(text) if code == EXIT_OK and text.strip().startswith("{") else None
+    return {"spec": "%s:%s" % (kind, target), "kind": kind, "target": target,
+            "rc": code, "entry": data, "error": None if code == EXIT_OK else text.strip()[:200]}
+
+
+def mode_batch(argv):
+    as_json = "--json" in argv
+    specs = [a for a in argv if not a.startswith("--")]
+    if not specs:
+        out(u"✘ batch 需要至少一个 kind:target 参数（如 github:vllm-project/vllm pypi:torch）。")
+        return EXIT_USAGE
+    parsed = []
+    for s in specs:
+        k, t = _parse_batch_spec(s)
+        if not k:
+            out(u"✘ batch 参数形状不对：%r（应为 github:|pypi:|npm:|eol:|pricing: + 目标名）" % (s,))
+            return EXIT_USAGE
+        parsed.append((k, t))
+    from concurrent.futures import ThreadPoolExecutor
+    started = time.time()
+    with ThreadPoolExecutor(max_workers=min(8, len(parsed))) as pool:
+        results = list(pool.map(lambda kt: _run_batch_item(kt[0], kt[1]), parsed))
+    elapsed = round(time.time() - started, 3)
+    for item in results:
+        ent = item.get("entry")
+        if item["rc"] == EXIT_OK and isinstance(ent, dict) and item["kind"] in ("github", "pypi", "npm"):
+            require_provenance(ent)
+    ok_count = sum(1 for r in results if r["rc"] == EXIT_OK)
+    if as_json:
+        out(json.dumps({"mode": "batch", "total": len(results), "ok": ok_count,
+                        "elapsed_s": elapsed, "results": results}, ensure_ascii=False, indent=1))
+        return EXIT_OK if ok_count > 0 else EXIT_CHANNEL
+    out(u"# 并发批量核验 · 共 %d 项，成功 %d 项，耗时 %.2fs" % (len(results), ok_count, elapsed))
+    for item in results:
+        if item["rc"] != EXIT_OK:
+            out(u"✘ [%s] rc=%d %s" % (item["spec"], item["rc"], item.get("error") or u""))
+            continue
+        k, ent = item["kind"], item["entry"]
+        if k == "github":
+            out(u"\n".join(emit_rows([ent], render_github)))
+        elif k == "pypi":
+            out(u"\n".join(emit_rows([ent], render_pypi)))
+        elif k == "npm":
+            out(u"\n".join(emit_rows([ent], render_npm)))
+        elif k == "eol" and isinstance(ent, dict):
+            out(u"[eol %s] cycles=%d past_eol=%d %s（%s）"
+                % (ent.get("slug"), ent.get("cycles_total"), ent.get("cycles_past_eol"),
+                   ent.get("api_url"), ent.get("retrieved_at")))
+        elif k == "pricing" and isinstance(ent, dict):
+            out(u"[pricing %s] matched=%d %s（%s）"
+                % (ent.get("query"), len(ent.get("entries") or []),
+                   ent.get("human_source"), ent.get("retrieved_at")))
+    return EXIT_OK if ok_count > 0 else EXIT_CHANNEL
 
 
 def main():
@@ -691,6 +1040,14 @@ def main():
         return mode_pricing(rest)
     if mode == "eol":
         return mode_eol(rest)
+    if mode == "github":
+        return mode_github(rest)
+    if mode == "pypi":
+        return mode_pypi(rest)
+    if mode == "npm":
+        return mode_npm(rest)
+    if mode == "batch":
+        return mode_batch(rest)
     if mode == "selfcheck":
         return mode_selfcheck(rest)
     out(USAGE)

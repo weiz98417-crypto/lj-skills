@@ -896,7 +896,27 @@ def mode_atoms():
     sys.exit(0)
 
 
+def _run_query_cli(line_name, argv):
+    import importlib.util
+    gk_path = gatekit_path()
+    q_path = os.path.join(os.path.dirname(gk_path), "atoms_query.py") if gk_path else None
+    if not q_path or not os.path.isfile(q_path):
+        sys.stderr.write("[gate.py query] 找不到 atoms_query.py\n")
+        sys.exit(2)
+    spec = importlib.util.spec_from_file_location("lj_atoms_query", q_path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    rest = list(argv)
+    if not rest or rest[0].startswith("-"):
+        rest = ["search"] + rest
+    if "--line" not in rest and "--selfcheck" not in rest:
+        rest += ["--line", line_name]
+    sys.exit(mod.main(rest))
+
+
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "query":
+        _run_query_cli("efficiency", sys.argv[2:])
     if GK is None:
         gatekit_missing_exit()
     raw_mode = sys.argv[1] if len(sys.argv) > 1 else "pretool"   # validate.sh:8 同款默认

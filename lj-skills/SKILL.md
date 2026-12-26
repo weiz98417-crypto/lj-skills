@@ -78,6 +78,10 @@ When in doubt, invoke `Skill("lj-skills")` — the router will detect intent and
 | **lj-industry-skill**（行业分析） | "我们行业适合做什么AI""企业AI落地" | 企业/行业AI场景诊断 + 落地方案推荐 |
 | **lj-product-skill**（产品文档） | "产品想法想成文""写全套产品文档" | 引导产品决策全过程并落成文档（边做边教） |
 | **lj-proposal-skill**（生成提案） | "我要做汇报""生成提案""给领导看" | 将分析结果转化为立项提案/汇报材料 |
+| **lj-career-skill**（求职教练） | "写简历""模拟面试""求职一条龙" | 简历环 + 面试环，主张—证据账本贯通 |
+| **lj-ui-copy-skill**（微文案审查） | "UI 小字""反冗余文案""删字测试" | 独立做减法审查、信息信道分离与反逃逸复核（不挂全局 hook） |
+
+> **跨线交接与原子检索**：从 `efficiency`/`industry` 切到 `proposal`/`product` 时，优先走 `python scripts/handoff.py export --from <上游> --to <下游>` 导出带 `atom_ids` 与缺口的交接 JSON，避免口头转述丢编号；查阅四条线原子库时统一走 `gate.py query search|get|catalog|stats`，不再裸读整个 `atoms-*.jsonl`。
 
 ---
 

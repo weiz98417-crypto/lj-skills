@@ -393,11 +393,103 @@ def cmd_selfcheck(args):
     html_hits = scan_lines("sample.html", stripped_lines, compiled)
     case("strip <style> ignores CSS block", lambda: all(h[1] != 3 for h in html_hits))
     case("strip <style> preserves body line number", lambda: any(h[1] == 6 and h[2] == "muted-or-small-text" for h in html_hits))
+    esc_hits = {h[1] for h in scan_escape_lines([
+        ("a:1", '<input placeholder="请在此处输入您的详细说明信息用于后续筛选与导出操作" />'),
+        ("a:2", '<p style="font-size: 14px">hint</p>'),
+        ("a:3", '{/* Render submit button */}'),
+        ("b:1", '<button>'),
+        ("b:2", '  确定并立即保存当前所有筛选配置到本地草稿箱'),
+        ("b:3", '</button>'),
+    ])}
+    case("anti-escape catches placeholder/bump/comment/multiline-button",
+         lambda: {"long-placeholder", "font-size-bump", "jsx-noise-escape", "long-button-copy"}.issubset(esc_hits))
 
     print("[ui-copy-selfcheck] checks=%d misses=%d" % (counted[0], len(fails)))
     for f in fails:
         print("  FAIL %s" % f)
     return 1 if fails else 0
+
+
+ESCAPE_PATTERNS = (
+    ("font-size-bump", re.compile(r"font-size\s*:\s*(?:13\.[1-9]\d*|14(?:\.0+)?)px|text-\[(?:13\.[1-9]\d*|14)px\]", re.I),
+     "疑似将小字微调到 13.x–14px 绕过 <=13px 检查"),
+    ("long-placeholder", re.compile(r'placeholder\s*=\s*["\'][^"\']{24,}["\']', re.I),
+     "疑似将删除的冗余说明转塞进超长 placeholder"),
+    ("jsx-noise-escape", re.compile(r"\{\s*/\*\s*(?:Render|Show|Display|渲染|展示)\b", re.I),
+     "疑似将可见小字改成无信息量的 JSX 行内流水账注释"),
+    ("long-button-copy", re.compile(r"<button\b[^>]*>[^<]{18,}</button>", re.I | re.S),
+     "疑似将说明句并入超长按钮文案"),
+)
+
+
+def scan_escape_lines(lines):
+    """支持单行规则与同一 hunk 内的跨行 <button>...</button> 重组检测。"""
+    hits = []
+    seen = set()
+    for ln, text in lines:
+        for rule_id, rx, why in ESCAPE_PATTERNS:
+            if rule_id == "long-button-copy":
+                continue
+            if rx.search(text):
+                key = (ln, rule_id)
+                if key not in seen:
+                    seen.add(key)
+                    hits.append((ln, rule_id, why, text.strip()[:100]))
+    # 跨行/单行 button 文案合并检测（按文件分组）
+    by_file = {}
+    for loc, text in lines:
+        file_key = loc.rsplit(":", 1)[0] if ":" in str(loc) else ""
+        by_file.setdefault(file_key, []).append((loc, text))
+    btn_rx = ESCAPE_PATTERNS[-1][1]
+    btn_why = ESCAPE_PATTERNS[-1][2]
+    for _fk, items in by_file.items():
+        buf = "\n".join(t for _, t in items)
+        for m in btn_rx.finditer(buf):
+            inner = re.sub(r"\s+", " ", re.sub(r"^<button\b[^>]*>|</button>$", "", m.group(0), flags=re.I)).strip()
+            if len(inner) >= 18:
+                line_idx = buf[:m.start()].count("\n")
+                loc = items[min(line_idx, len(items) - 1)][0]
+                key = (loc, "long-button-copy")
+                if key not in seen:
+                    seen.add(key)
+                    hits.append((loc, "long-button-copy", btn_why, inner[:100]))
+    return hits
+
+
+def cmd_anti_escape(args):
+    import subprocess
+    cmd = ["git", "-C", args.repo, "diff", "-U0", args.base]
+    proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if proc.returncode != 0:
+        print("ANTI-ESCAPE ERROR: %s" % proc.stderr.decode("utf-8", "replace").strip())
+        return 2
+    added = []
+    cur_file = ""
+    cur_ln = 0
+    for raw in proc.stdout.decode("utf-8", "replace").splitlines():
+        if raw.startswith("+++ b/"):
+            cur_file = raw[6:].strip()
+        elif raw.startswith("@@ "):
+            m = re.search(r"\+(\d+)", raw)
+            cur_ln = int(m.group(1)) if m else 0
+        elif raw.startswith("+") and not raw.startswith("+++"):
+            added.append((f"{cur_file}:{cur_ln}", raw[1:]))
+            cur_ln += 1
+    st_proc = subprocess.run(["git", "-C", args.repo, "status", "--porcelain"],
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    untracked = []
+    if st_proc.returncode == 0:
+        for ln in st_proc.stdout.decode("utf-8", "replace").splitlines():
+            if ln.startswith("?? "):
+                untracked.append(ln[3:].strip())
+    hits = scan_escape_lines(added)
+    print("ANTI-ESCAPE base=%s added_lines=%d hits=%d untracked=%d"
+          % (args.base, len(added), len(hits), len(untracked)))
+    for loc, rule_id, why, snippet in hits[:30]:
+        print("  [%s] %s — %s | %s" % (rule_id, loc, why, snippet))
+    for uf in untracked[:10]:
+        print("  [untracked] %s — 未跟踪文件未进 git diff，请另跑 scan 复核" % uf)
+    return 1 if (args.strict and hits) else 0
 
 
 def main():
@@ -421,6 +513,11 @@ def main():
     p_dom.add_argument("--width", type=int, default=1280)
     p_dom.add_argument("--height", type=int, default=900)
 
+    p_ae = sub.add_parser("anti-escape", help="审计 git diff 新增行是否存在微文案逃逸（超长 placeholder / 微调字号 / 行内噪声注释）")
+    p_ae.add_argument("repo", nargs="?", default=".")
+    p_ae.add_argument("--base", default="HEAD")
+    p_ae.add_argument("--strict", action="store_true")
+
     args = ap.parse_args()
     if args.selfcheck:
         sys.exit(cmd_selfcheck(args))
@@ -430,6 +527,8 @@ def main():
         sys.exit(cmd_scan(args))
     if args.cmd == "dom":
         sys.exit(cmd_dom(args))
+    if args.cmd == "anti-escape":
+        sys.exit(cmd_anti_escape(args))
     ap.print_help()
     sys.exit(2)
 

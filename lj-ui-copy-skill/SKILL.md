@@ -56,7 +56,7 @@ python scripts/gate.py dom "<HTML文件或URL>"
 
 改完后必须做两项确认：
 
-1. **防逃逸**：重新跑 `python scripts/gate.py scan "<目标路径>"`（或检查 diff），确认删掉的废话没有转移成超长按钮文案、重复 `placeholder`、增大到 `13.5px` 绕规避，或无意义 JSX 行内注释。
+1. **防逃逸**：重新跑 `python scripts/gate.py scan "<目标路径>"` 与 `python scripts/gate.py anti-escape "<git仓库路径>" --base HEAD`，确认删掉的废话没有转移成超长按钮文案、重复 `placeholder`、增大到 `13.5px` 绕规避，或无意义 JSX 行内注释。
 2. **语义不丢**：若可预览运行态页面，再次检查 **Accessibility Tree 与截图**——确认无障碍树仍能唯一定位区块与操作含义，且必需约束仍清晰可见。
 
 ### 5. 可选：注入项目级硬约束

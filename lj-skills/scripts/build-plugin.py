@@ -38,7 +38,7 @@ EXCLUDE_DIRS = {"__pycache__", ".claude-plugin", ".git", ".DS_Store"}
 EXCLUDE_NAMES = {"PLAN-v2-upgrade.md", ".DS_Store"}
 EXCLUDE_SUFFIX = (".bak", ".tmp", ".pyc")
 PLUGIN_NAME = "lj-skills"
-VERSION_FALLBACK = "2.10.1"
+VERSION_FALLBACK = "2.11.0"
 
 HOOKS = {
     "qoder": {
@@ -128,18 +128,23 @@ def launcher_scripts():
     win = ("@echo off\r\n"
            "setlocal enableextensions\r\n"
            'set "gate=%~dp0..' + "\\" + target + '"\r\n'
-           "where py.exe >nul 2>nul\r\n"
+           "python -S -c \"\" >nul 2>nul\r\n"
            "if %errorlevel%==0 (\r\n"
-           '  py -3 "%gate%" %*\r\n'
-           ") else (\r\n"
-           '  python "%gate%" %*\r\n'
+           '  python -S "%gate%" %*\r\n'
+           "  exit /b 0\r\n"
            ")\r\n"
+           "py -3 -S -c \"\" >nul 2>nul\r\n"
+           "if %errorlevel%==0 (\r\n"
+           '  py -3 -S "%gate%" %*\r\n'
+           "  exit /b 0\r\n"
+           ")\r\n"
+           'python "%gate%" %*\r\n'
            "rem " + note + "\r\n"
            "exit /b 0\r\n")
     posix = ("#!/usr/bin/env bash\n"
              "# " + note + "\n"
              'root="$(cd "$(dirname "$0")/.." && pwd)"\n'
-             'python3 "$root/bin/lj-gate.py" "$@" || true\n')
+             'python3 -S "$root/bin/lj-gate.py" "$@" || true\n')
     return {"bin/lj-gate.cmd": win, "bin/lj-gate.sh": posix}
 
 

@@ -46,7 +46,7 @@ C. 继续，我会在 80% 时再提醒。"
   ├─ 用户直接丢入一篇已写文档 → 引导修订模式
   │    （读 references/review-checklist.md，三维评审 → 逐处引导修订）
   ├─ 目录已有项目结构（00-立项简报.md 或编号文档目录）→ 续跑模式
-  │    （读 references/resume.md + 运行 scripts/progress.sh，恢复断点）
+  │    （读 references/resume.md + 运行 `python scripts/product_cli.py progress`，Windows/macOS/Linux 通用；上游变更前跑 `product_cli.py impact <编号>` 看下游受影响文档）
   └─ 否则 → 新建（Phase 0，见下）
 运行中（任何模式）：用户中途给素材（路径/粘贴/拖文件）→ 立即触发
 「素材注入协议」（见下），不需要重新走路由

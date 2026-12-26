@@ -1,10 +1,10 @@
-# lj-skills · AI 提效与落地技能套件 v2.10.1
+# lj-skills · AI 提效与落地技能套件 v2.11.0
 
 > 不知道自己行业该做什么 AI？先做诊断，再出方案，最后写一页纸给领导批——全在这套工具里。
 > 今天做到一半，明天 `/lj-restore` 接着做。
 > 用户求职：简历一条龙 + 面试教练,`/lj-career`。
 >
-> **现状 v2.10.1**：机械门禁（Python 版 `gate.py` 六条线共载一个门禁内核 `gatekit.py` + 插件 hooks，写入前拦截）· 参照完整性一份判据（`refcheck.py`，素材层引句 / 引用切片 / 抓取存档落地铁证三处共读）· 一条命令跑全套体检（`audit.py`，每个检查器必须报出自己看了多少东西）· 官方技能规范对照（`spec_lint.py`）· 措辞规则进数据（`prose_lint.py`，清单写在 `references/prose-rules.json`，规则里没有的一律不判）· 死链行内豁免（记在条目自己那一行的 `link_waived`，不靠全局排除清单）· 交付前复核命令按线列明（`lj-skills/SKILL.md` 那张表）· 双臂评测的交付物命名契约（`deliverables`，由流水线侧逐格核对缺落盘）· Session 隔离（state-{skill}.json）· evals 测试体系（每条线都有自己的用例，含 `lj-skills` 路由层本身；逐条 `coverage` 流程映射与 structural/quality 类别声明，断言可带 `machine`+`checker` 让退出码来判；条数以 `eval_consistency.py` 现查为准，本文不抄录）· 实时搜索协议（anysearch 可选，缺通道自动降级）· 跨运行时安装（`$SUITE_ROOT` 约定，Qoder 与 Claude Code 都能装，见 `docs/INSTALL.md`）· SKILL.md 拆分 · 每子技能 README 统一模板（图表化）· lj-career-skill 求职一条龙（简历环+面试环，主张—证据账本贯通 + AI 岗句式素材库 + 架构深挖：题库接通/术语单一权威/check-refs 门禁）
+> **现状 v2.11.0**：单进程声明式机械门禁（`lj-gate.py` 内存路由 + 按需载入，修复 Windows `lj-gate.cmd` 回退与 `proposal` 大小写绕过）· 零依赖两段式原子检索层（`atoms_query.py`，接入 `proposal` / `industry` / `efficiency` / `career` 的 `gate.py query`，兼容 `industry` 私有 `atoms.jsonl` 与去重分位统计）· 跨线交接契约（`handoff.py`）· 雷达多源并发取数（`data_sources.py github|pypi|npm|batch`）· 确定性计算与交付脚本（`roi_calc.py` / `export_pdf.py` / `resume_qa.py` / `retry_scheduler.py` / `product_cli.py` / `readiness_calc.py` / `scaffold_gen.py` / `anti-escape`）· 参照完整性线性索引（`refcheck.py`）· 并发全套体检（`audit.py`，33 项秒级完成）· 官方技能规范对照（`spec_lint.py`）· 措辞规则进数据（`prose_lint.py`）· 死链行内豁免 · 双臂评测交付物命名契约 · Session 隔离 · 跨运行时安装（`$SUITE_ROOT` 约定，见 `docs/INSTALL.md`）
 
 ---
 
@@ -18,6 +18,7 @@ lj-industry-skill/       ← 行业诊断（企业落地）
 lj-proposal-skill/       ← 提案生成（向上汇报）
 lj-product-skill/        ← 产品文档教练（边做边教）
 lj-career-skill/         ← 求职教练（简历+面试一条龙）
+lj-ui-copy-skill/        ← UI 微文案减法审查（Critic Pass）
 ```
 
 ## 快捷命令

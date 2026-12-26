@@ -173,16 +173,62 @@ def contain(fragment, hay, pipeline="plain"):
 
 ENTRY_H3_TMPL = u"^### %s\\s*$(.*?)(?=^### |^## |\\Z)"
 ENTRY_BOLD_TMPL = u"^- \\*\\*%s\\*\\*.*?(?=^- \\*\\*|^## |\\Z)"
+_H3_SPLIT_RE = re.compile(u"^(?:### ([^\\r\\n]+?)[ \\t\\f\\v]*\\r?$|## )", re.M)
+_BOLD_SPLIT_RE = re.compile(u"^(?:- \\*\\*([^\\r\\n]+?)\\*\\*|## )", re.M)
+_MATERIAL_INDEX_CACHE = {}
+_MATERIAL_INDEX_MAX = 8
+
+
+def _build_material_index(material_text):
+    """单遍线性扫描构建 ### 与 - ** 标题索引，语义与逐条 re.search(ENTRY_*_TMPL) 等价。"""
+    text = material_text or u""
+    h3_map = {}
+    h3_bounds = list(_H3_SPLIT_RE.finditer(text))
+    for i, m in enumerate(h3_bounds):
+        title = m.group(1)
+        if title is not None and title not in h3_map:
+            nxt = h3_bounds[i + 1].start() if i + 1 < len(h3_bounds) else len(text)
+            h3_map[title] = (text[m.start():nxt], u"### " + title)
+    bold_map = {}
+    bold_bounds = list(_BOLD_SPLIT_RE.finditer(text))
+    for i, m in enumerate(bold_bounds):
+        title = m.group(1)
+        if title is not None and title not in bold_map:
+            nxt = bold_bounds[i + 1].start() if i + 1 < len(bold_bounds) else len(text)
+            bold_map[title] = (text[m.start():nxt], u"- **%s**" % title)
+    return h3_map, bold_map
 
 
 def material_entry(material_text, entry_key):
-    """按 material_entry 定位素材层里那一条：A/B 节按 '### 标题'，C 节按 '- **标题**'。"""
-    m = re.search(ENTRY_H3_TMPL % re.escape(entry_key), material_text or u"", re.M | re.S)
-    if m:
-        return m.group(0), u"### " + entry_key
-    m = re.search(ENTRY_BOLD_TMPL % re.escape(entry_key), material_text or u"", re.M | re.S)
-    if m:
-        return m.group(0), u"- **%s**" % entry_key
+    """按 material_entry 定位素材层里那一条：A/B 节按 '### 标题'，C 节按 '- **标题**'。
+
+    内部使用按文本哈希缓存的线性索引（复杂度从 O(N×M) 降到 O(M+N)）；
+    若标题含换行等极少见形状导致索引未命中，则回退原始正则保证语义 100% 等价。
+    """
+    text = material_text or u""
+    cache_key = (len(text), hash(text))
+    idx = _MATERIAL_INDEX_CACHE.get(cache_key)
+    if idx is None:
+        if len(_MATERIAL_INDEX_CACHE) >= _MATERIAL_INDEX_MAX:
+            _MATERIAL_INDEX_CACHE.clear()
+        idx = _build_material_index(text)
+        _MATERIAL_INDEX_CACHE[cache_key] = idx
+    h3_map, bold_map = idx
+    hit = h3_map.get(entry_key)
+    if hit is not None:
+        return hit
+    # 兜底：若 key 含正则未覆盖的空白差异（如 \r），仍走原正则
+    if u"\n" in entry_key or u"\r" in entry_key or entry_key != entry_key.rstrip(u" \t"):
+        m = re.search(ENTRY_H3_TMPL % re.escape(entry_key), text, re.M | re.S)
+        if m:
+            return m.group(0), u"### " + entry_key
+    hit = bold_map.get(entry_key)
+    if hit is not None:
+        return hit
+    if u"**" in entry_key or u"\n" in entry_key:
+        m = re.search(ENTRY_BOLD_TMPL % re.escape(entry_key), text, re.M | re.S)
+        if m:
+            return m.group(0), u"- **%s**" % entry_key
     return None, None
 
 

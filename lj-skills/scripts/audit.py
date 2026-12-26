@@ -84,6 +84,8 @@ COVERAGE_CN_FIELDS = [
     r"核了 (\d+) 个", r"读入 (\d+) 条",
     # build-plugin verify：「包内自核 226 个文件，与源目录逐哈希比对 222 个」
     r"包内自核 (\d+) 个文件",
+    # data_sources selfcheck：「selfcheck: 12 项通过 / 0 项失败（offline）」
+    r"selfcheck:\s*(\d+)\s*项通过",
 ]
 
 COVERAGE_SUM_FIELDS = [
@@ -308,6 +310,26 @@ def build(args):
                         min_coverage=80, note="账本状态机 + 退出码策略"))
     checks.append(Check("refcheck 内核自检", [py, "lj-skills/scripts/refcheck.py", "--selfcheck"],
                         min_coverage=50, note="逐字回指判法 + 三个适配器"))
+    checks.append(Check("atoms_query 检索自检", [py, "lj-skills/scripts/atoms_query.py", "--selfcheck"],
+                        min_coverage=20, note="两段式检索压缩比、过期检测与去重分位统计"))
+    checks.append(Check("handoff 契约自检", [py, "lj-skills/scripts/handoff.py", "--selfcheck"],
+                        min_coverage=5, note="跨线交接 schema 与合法原子 ID 过滤"))
+    checks.append(Check("roi_calc 引擎自检", [py, "lj-proposal-skill/scripts/roi_calc.py", "--selfcheck"],
+                        min_coverage=8, note="三场景与敏感性统一分母不变式"))
+    checks.append(Check("export_pdf 转换自检", [py, "lj-proposal-skill/scripts/export_pdf.py", "--selfcheck"],
+                        min_coverage=10, note="Markdown 全块解析与安全链接白名单"))
+    checks.append(Check("resume_qa 自检", [py, "lj-career-skill/scripts/resume_qa.py", "--selfcheck"],
+                        min_coverage=2, note="禁词联合验收"))
+    checks.append(Check("retry_scheduler 自检", [py, "lj-career-skill/scripts/retry_scheduler.py", "--selfcheck"],
+                        min_coverage=6, note="retry.md 契约对齐、verified 排除与防同轴"))
+    checks.append(Check("product_cli 自检", [py, "lj-product-skill/scripts/product_cli.py", "--selfcheck"],
+                        min_coverage=2, note="日期过滤与完整 backbone 依赖图"))
+    checks.append(Check("readiness_calc 自检", [py, "lj-industry-skill/scripts/readiness_calc.py", "--selfcheck"],
+                        min_coverage=2, note="数据探针与加权评分"))
+    checks.append(Check("scaffold_gen 自检", [py, "lj-efficiency-skill/scripts/scaffold_gen.py", "--selfcheck"],
+                        min_coverage=3, note="n8n/dify/python 脚手架生成"))
+    checks.append(Check("radar 数据源离线自检", [py, "lj-tech-radar/scripts/data_sources.py", "selfcheck", "--offline"],
+                        min_coverage=12, note="出处守卫、未接线渲染器与 scoped npm 编码"))
     checks.append(Check("eval 体系自洽", [py, "lj-skills/scripts/eval_consistency.py"],
                         min_coverage=200, note="六个技能的用例/断言/类别对得上",
                         requires_any=[os.path.join(sk, "evals", "evals.json") for sk in GATES]))
@@ -466,28 +488,43 @@ def main():
                             (u"缺输入：" + u"、".join(missing))
                             .encode("ascii", "replace").decode()[:110]))
 
-    for c in checks:
+    # 先判定哪些项要跳过 / 不适用，再把可跑项并发执行（只读子进程互不干扰），按原顺序打印汇总
+    pending = []
+    ordered_slots = [None] * len(checks)
+    for idx, c in enumerate(checks):
         if c.needs_net and not args.links:
-            note_skip(c, u"要联网，加 --links")
+            ordered_slots[idx] = ("SKIP", c, u"要联网，加 --links")
             continue
         if c.dev_only and c.script_missing():
-            # 交付包里没有工作区目录。这一格必须点名，不能悄悄消失：
-            # 「六条线全 SKIP 却打印 all wiring checks PASS」就是同一种瞎。
-            note_skip(c, u"只在套件源目录跑，交付包里没有这项脚本")
+            ordered_slots[idx] = ("SKIP", c, u"只在套件源目录跑，交付包里没有这项脚本")
             continue
         missing = c.missing_inputs()
         if missing:
-            # 脚本在、要读的输入不在：那是环境不成立，不是被检对象坏了（ADR 0002）。
-            # 跑它只会拿到一个非零退出码，把「使用者拿不到的东西」显示成一盏修不掉的红灯。
-            note_not_shipped(c, missing)
+            ordered_slots[idx] = ("NOT-SHIPPED", c, missing)
             continue
-        tail = c.execute()
-        rows.append((c.name, c.verdict, str(c.coverage), (c.out.splitlines() or [u""])[-1][:80]))
-        sys.stdout.write("%-28s %-12s coverage=%-6s %s\n"
-                         % (c.name.encode("ascii", "replace").decode(), c.verdict,
-                            str(c.coverage), tail.replace("\n", " | ")
-                            .encode("ascii", "replace").decode()[:110]))
-        sys.stdout.flush()
+        pending.append((idx, c))
+
+    if pending:
+        from concurrent.futures import ThreadPoolExecutor
+        workers = min(8, len(pending))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futs = [(idx, c, pool.submit(c.execute)) for idx, c in pending]
+            for idx, c, fut in futs:
+                ordered_slots[idx] = ("RAN", c, fut.result())
+
+    for kind, c, info in ordered_slots:
+        if kind == "SKIP":
+            note_skip(c, info)
+        elif kind == "NOT-SHIPPED":
+            note_not_shipped(c, info)
+        else:
+            tail = info
+            rows.append((c.name, c.verdict, str(c.coverage), (c.out.splitlines() or [u""])[-1][:80]))
+            sys.stdout.write("%-28s %-12s coverage=%-6s %s\n"
+                             % (c.name.encode("ascii", "replace").decode(), c.verdict,
+                                str(c.coverage), tail.replace("\n", " | ")
+                                .encode("ascii", "replace").decode()[:110]))
+            sys.stdout.flush()
 
     problems = [r for r in rows if r[1] in ("FAIL", "VACUOUS", "NO-COVERAGE")]
     skipped = [r for r in rows if r[1] == "SKIP"]

@@ -490,7 +490,7 @@ Read `references/signals.md#踩坑信号` — fire these immediately when detect
 Read `references/cases.md` for the full case library (3 positive + 3 negative cases). Key lesson: data readiness > model quality. Bad data kills AI projects regardless of how good the model is.
 
 > 需要**带企业名+可回访出处的国内同行案例**（`cases.md` 是匿名叙事，撑不住"同行对标带来源 URL+日期"这类要求）时，取 `references/cases-official-samples.md`——工信部 zjtx 官方"细分行业转型实践样本"蒸馏层，每条带 PDF 页码/发布方/编制时间/访问日期/source_type；⚠ 该层几乎全是制造业细分、效果为企业自报，**单企业样本不可当行业平均**，非制造行业无此素材（见其 E 节盲区与 `references/ATTRIBUTION.md`）。
-> 这一层已经拆成一行一条的知识原子：`references/user-knowledge-base/atoms-official-samples.jsonl`（条数以该文件为准，可用 `python scripts/gate.py atoms` 现查；id 形如 `zjtx-a01`，字段含效果原话、能不能当行业基准、复核日与失效条件）。给案例时引原子 id，别手改那份文件——改了就用 `python scripts/distill_atoms.py` 重生成、`python scripts/validate_atoms.py` 复核（逐字回指、缺字段、把单企业当行业基准三类都会被打回）。
+> 这一层已经拆成一行一条的知识原子：`references/user-knowledge-base/atoms-official-samples.jsonl`（条数以该文件为准，可用 `python scripts/gate.py atoms` 现查；检索统一走 `python scripts/gate.py query search --q "<关键词>" --limit 5` + `get --id <id> --full`；数据就绪度探针与加权评分/TCO 计算走 `python scripts/readiness_calc.py probe|score`；id 形如 `zjtx-a01`，字段含效果原话、能不能当行业基准、复核日与失效条件）。给案例时引原子 id，别手改那份文件——改了就用 `python scripts/distill_atoms.py` 重生成、`python scripts/validate_atoms.py` 复核（逐字回指、缺字段、把单企业当行业基准三类都会被打回）。
 > 用不上这一层时，判断照样要下到底。本层没有对口素材（非制造业细分、或该行业在 E 节盲区里）不是弃权理由：先一句写明"这一层没有你所在行业的国内同行样本"，然后按你自己给的排序口径（数据可得性、单环节耗时、上线可验证性）把"先动哪一段"定下来并给两三条理由，末了说清这一段不靠任何同行数字撑着。**不许把"先动哪个环节"回抛成给使用者的提问，也不许只答"信息不足/暂缓"**——那等于把带素材带来的义务当成了免责条款。
 > 引邻近行业的条目时必须当场划界：一句话写明"这是〈别的行业〉的口径、不是你这一行的同行案例，它只支撑〈工艺或环节相邻的那一点〉，不支撑「同行都在这么干」"。同一份来源里有多家企业、多个环节时（例如同一行业文件里既有质量追溯也有仓储物流），标记与被引句必须同企业、同环节——号是真的但配错了企业，比不引更糟。
 

@@ -1,23 +1,57 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""套件级门禁调度器：把一条 hook 载荷分发给各技能自己的 gate.py，合并拦截理由。
+"""套件级门禁调度器（单进程路由 + 按需加载）：把一条 hook 载荷按声明式规则分发给目标技能的 gate.py。
 
 为什么要有这一层：每个技能的 state 协议不同（career 管账本与档案，product 管编号文档，
 industry/efficiency/proposal 管各自状态文件），但 hook 只能注册一条命令。这里读一次 stdin，
-逐个转发，任何一个技能判出不合法就合并成一条 deny 回给模型。
+先在内存里按受控文件名 / tool_name 做 O(1) 路由：
+  · 无关文件写入 / 非检索工具调用 → 零子进程、零子模块 import，直接 exit 0；
+  · 命中的技能 → 在同一进程内按需 importlib 载入目标 gate.py 执行并隔离异常（单个崩不影响其他）。
 
-单个 gate.py 崩了不影响别的技能：异常吞掉继续下一个。全部没有意见时不输出任何内容。
+全部没有意见时不输出任何内容；多个技能同时拦截时合并成一条 deny 回给模型。
 """
 
+import io
 import json
+import importlib.util
 import os
-import subprocess
+import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SKILLS = ["lj-career-skill", "lj-efficiency-skill", "lj-industry-skill",
           "lj-product-skill", "lj-proposal-skill", "lj-tech-radar"]
 PREFIX = "lj-gate suite"
+
+SEARCH_TOOLS = frozenset(("WebSearch", "WebFetch"))
+ANYSEARCH_MARK = "anysearch_cli"
+RADAR_SKILL_NAME = "lj-tech-radar"
+
+# prewrite 目标文件路由表（覆盖全部六条技能线的受控文件；命中后仍由目标 gate.py 按原规则精判）
+EXACT_TARGETS = {
+    "state-claims.json": ("lj-career-skill",),
+    "state-career.json": ("lj-career-skill",),
+    "state-efficiency.json": ("lj-efficiency-skill",),
+    "efficiency-calls.jsonl": ("lj-efficiency-skill",),
+    "state-industry.json": ("lj-industry-skill",),
+    "industry-calls.jsonl": ("lj-industry-skill",),
+    "state-product.json": ("lj-product-skill",),
+    "product-calls.jsonl": ("lj-product-skill",),
+    "state-proposal.json": ("lj-proposal-skill",),
+    "proposal-calls.jsonl": ("lj-proposal-skill",),
+    "radar.json": ("lj-tech-radar",),
+}
+PRODUCT_DOC_RE = re.compile(r"^(?:[0-9]{2}|0|C[12]|B[12])-.*\.md$")
+PROPOSAL_PREFIXES = ("一页纸", "立项提案报告")
+
+# count 模式下按活跃 state 文件过滤：不存在对应 state-*.json 的技能直接跳过
+COUNT_STATE_FILES = (
+    ("lj-career-skill", "state-career.json", False),
+    ("lj-efficiency-skill", "state-efficiency.json", True),
+    ("lj-industry-skill", "state-industry.json", True),
+    ("lj-product-skill", "state-product.json", True),
+    ("lj-proposal-skill", "state-proposal.json", True),
+)
 
 
 def utf8_out():
@@ -27,24 +61,123 @@ def utf8_out():
         pass
 
 
-def run_one(skill, mode, raw):
+def state_dir():
+    env = os.environ.get("LJ_STATE_DIR")
+    if env:
+        return env
+    return os.path.join(os.path.expanduser("~"), ".lj-skills")
+
+
+def route_prewrite(payload):
+    """返回需要检查的技能名列表（保持 SKILLS 顺序，去重）。"""
+    tool_input = payload.get("tool_input") if isinstance(payload, dict) else None
+    if not isinstance(tool_input, dict):
+        return []
+    raw_path = (tool_input.get("file_path")
+                or tool_input.get("path")
+                or tool_input.get("notebook_path")
+                or "")
+    if not raw_path:
+        return []
+    base = os.path.basename(str(raw_path).replace("\\", "/"))
+    low = base.lower()
+    hits = set(EXACT_TARGETS.get(low, ()))
+    if PRODUCT_DOC_RE.match(base):
+        hits.add("lj-product-skill")
+    if base.endswith(".md") and base.startswith(PROPOSAL_PREFIXES):
+        hits.add("lj-proposal-skill")
+    return [s for s in SKILLS if s in hits]
+
+
+def route_count(payload):
+    """返回需要记账的活跃技能名列表（仅在对应 state-*.json 存在时才载入）。"""
+    if not isinstance(payload, dict):
+        return []
+    tool = str(payload.get("tool_name") or "").strip("\r\n")
+    tool_input = payload.get("tool_input")
+    if not isinstance(tool_input, dict):
+        tool_input = {}
+    is_search_tool = tool in SEARCH_TOOLS
+    is_anysearch = (tool == "Bash" and
+                    ANYSEARCH_MARK in str(tool_input.get("command") or "").replace("\r", ""))
+    is_radar = (tool == "Skill" and
+                str(tool_input.get("skill") or "").replace("\r", "") == RADAR_SKILL_NAME)
+    if not (is_search_tool or is_anysearch or is_radar):
+        return []
+    sdir = state_dir()
+    hits = []
+    for skill, state_name, supports_extended in COUNT_STATE_FILES:
+        if not is_search_tool and not supports_extended:
+            continue
+        if os.path.isfile(os.path.join(sdir, state_name)):
+            hits.append(skill)
+    return hits
+
+
+class _BytesStdIO(object):
+    """带 .buffer 属性的最小 stdin/stdout 替换对象，满足 gatekit 字节读写纪律。"""
+
+    def __init__(self, data=b""):
+        self.buffer = io.BytesIO(data)
+        self.encoding = "utf-8"
+
+    def read(self, *args):
+        return self.buffer.read(*args).decode("utf-8", "replace")
+
+    def write(self, text):
+        if isinstance(text, bytes):
+            return self.buffer.write(text)
+        return self.buffer.write(str(text).encode("utf-8", "replace"))
+
+    def flush(self):
+        pass
+
+    def reconfigure(self, **_kwargs):
+        pass
+
+
+def run_one_inproc(skill, mode, raw):
+    """在当前进程内按需载入技能 gate.py 并执行，隔离 IO/argv/SystemExit/异常。"""
     gate = os.path.join(ROOT, "skills", skill, "scripts", "gate.py")
     if not os.path.isfile(gate):
         return None
+    old_argv = sys.argv
+    old_stdin = sys.stdin
+    old_stdout = sys.stdout
+    old_stderr = sys.stderr
+    buf_out = _BytesStdIO()
+    buf_err = _BytesStdIO()
+    mod_name = "_lj_gate_%s" % skill.replace("-", "_")
     try:
-        p = subprocess.run([sys.executable, gate, mode], input=raw,
-                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=15)
+        sys.argv = [gate, mode]
+        sys.stdin = _BytesStdIO(raw)
+        sys.stdout = buf_out
+        sys.stderr = buf_err
+        spec = importlib.util.spec_from_file_location(mod_name, gate)
+        if spec is None or spec.loader is None:
+            return None
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        if hasattr(mod, "main"):
+            mod.main()
+    except SystemExit:
+        pass
     except Exception:
         return None
-    text = (p.stdout or b"").decode("utf-8", "replace").strip()
+    finally:
+        sys.argv = old_argv
+        sys.stdin = old_stdin
+        sys.stdout = old_stdout
+        sys.stderr = old_stderr
+    text = buf_out.buffer.getvalue().decode("utf-8", "replace").strip()
     return text or None
 
 
 def merge(reasons):
     out = {"hookSpecificOutput": {"hookEventName": "PreToolUse",
-                                   "permissionDecision": "deny",
-                                   "permissionDecisionReason":
-                                       PREFIX + "：" + " ｜ ".join(reasons)}}
+                                  "permissionDecision": "deny",
+                                  "permissionDecisionReason":
+                                      PREFIX + "：" + " ｜ ".join(reasons)}}
     utf8_out()
     sys.stdout.write(json.dumps(out, ensure_ascii=False))
     sys.stdout.flush()
@@ -52,12 +185,19 @@ def merge(reasons):
 
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else "prewrite"
-    raw = sys.stdin.buffer.read()
     if mode not in ("prewrite", "count"):
         sys.exit(0)
+    raw = sys.stdin.buffer.read()
+    try:
+        payload = json.loads(raw.decode("utf-8", "replace"))
+    except Exception:
+        sys.exit(0)
+    targets = route_prewrite(payload) if mode == "prewrite" else route_count(payload)
+    if not targets:
+        sys.exit(0)
     reasons = []
-    for skill in SKILLS:
-        text = run_one(skill, mode, raw)
+    for skill in targets:
+        text = run_one_inproc(skill, mode, raw)
         if not text:
             continue
         if mode == "prewrite":

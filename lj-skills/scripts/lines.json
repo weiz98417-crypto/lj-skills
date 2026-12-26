@@ -51,6 +51,9 @@
    "atoms_rel": [
     "references/user-knowledge-base/atoms-official-samples.jsonl"
    ],
+   "extra_atoms_rel": [
+    "references/user-knowledge-base/atoms.jsonl"
+   ],
    "benchmark_word_re": "行业平均|行业普遍|行业基准|行业公认|全行业|平均水平|渗透率|经核实",
    "case_heading_re": "案例|对标|同行|谁做过",
    "case_line_re": "案例|对标|同行|企业|公司|样本",
