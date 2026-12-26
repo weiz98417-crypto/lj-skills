@@ -329,6 +329,9 @@ def build(args):
                         min_coverage=15, note="豁免写法不合格就不许免打（夹具离线，不联网）"))
     checks.append(Check("措辞规则自检", [py, "lj-skills/scripts/prose_lint.py", "--selfcheck"],
                         min_coverage=10, note="规则文件契约 + 三种判法（清单外的形状一律不判）"))
+    checks.append(Check("UI 微文案规则自检", [py, "lj-ui-copy-skill/scripts/gate.py", "--selfcheck"],
+                        min_coverage=8, requires=[os.path.join("lj-ui-copy-skill", "scripts", "gate.py")],
+                        note="规则契约 + 候选定位与干净 ARIA 夹具（不挂全局 hook）"))
     for sk in ATOM_SKILLS:
         # 下限 200 就是套件自己定的那条（每条线 ≥200 条原子）：层被误截短/文件被移走时，
         # 判据本身还是全 0 reject，只有条数会说谎——所以条数在这里当闸，不当备注。

@@ -31,13 +31,14 @@ import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SKILLS = ["lj-career-skill", "lj-efficiency-skill", "lj-industry-skill",
-          "lj-product-skill", "lj-proposal-skill", "lj-tech-radar", "lj-skills"]
+          "lj-product-skill", "lj-proposal-skill", "lj-tech-radar",
+          "lj-ui-copy-skill", "lj-skills"]
 EXCLUDE_DIRS = {"__pycache__", ".claude-plugin", ".git", ".DS_Store"}
 # 内部路线图文档不随包交付；evals/ 由 --with-evals 控制，不放这里
 EXCLUDE_NAMES = {"PLAN-v2-upgrade.md", ".DS_Store"}
 EXCLUDE_SUFFIX = (".bak", ".tmp", ".pyc")
 PLUGIN_NAME = "lj-skills"
-VERSION_FALLBACK = "2.9.3"
+VERSION_FALLBACK = "2.10.0"
 
 HOOKS = {
     "qoder": {

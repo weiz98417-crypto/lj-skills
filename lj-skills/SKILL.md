@@ -18,6 +18,7 @@ When a user's first message matches these patterns, invoke the corresponding ski
 | "提案/汇报/立项/给领导" | `Skill("lj-proposal-skill")` |
 | "面试备战/面试训练/面试准备/帮用户准备/模拟面试" | `Skill("lj-career-skill")` |
 | "简历/求职" + "指导/优化/制作/写简历/面试一条龙" | `Skill("lj-career-skill")`（求职一条龙：简历环 + 面试环） |
+| "UI 小字/反冗余文案/AI 味界面/删除冗余提示/AGENTS.md UI 规则" | `Skill("lj-ui-copy-skill")`（按需 Critic 审查与信道分离，不挂全局 hook） |
 | Any AI-related question with business context | `Skill("lj-skills")` → auto-route |
 
 When in doubt, invoke `Skill("lj-skills")` — the router will detect intent and dispatch.
@@ -437,6 +438,7 @@ AI：好，进入 Phase 4 场景推荐。[继续执行，不再提暂停]
 | lj-career-skill | `python scripts/gate.py state "<state-career.json>"` 与 `claims "<state-claims.json>"`；本场写过复盘再加 `verbatim <本场对话记录> <档案路径>` |
 | lj-product-skill | `python scripts/gate.py doc "<那篇文档>"`；核对整套项目用 `docs <项目目录>` |
 | lj-tech-radar | `python scripts/gate.py radar` |
+| lj-ui-copy-skill | `python scripts/gate.py scan "<前端目录或改动文件>"`（仅提示候选，终判走删字测试 + 无障碍树） |
 
 这一条**故意不配机器核**：脚本只能验「有没有贴」，验不了贴出来的那行真不真，贴一行假输出就骗过去了。所以靠的是两件事——上面这条文本约定，加上把「产物必须过某条脚本」写成能用退出码判的 machine 断言，形状与跑法见 `references/eval-machine-checks.md`。
 

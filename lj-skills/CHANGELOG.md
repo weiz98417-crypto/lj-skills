@@ -1,5 +1,18 @@
 # lj-skills 更新日志
 
+## v2.10.0（2026-12-26）
+
+新增按需 UI 微文案减法审查技能，并将跨运行时路径探测对齐到 2026 `agentskills.io` 标准目录 `~/.agents/skills`。
+
+### 新增
+
+- **`lj-ui-copy-skill`（独立横切质检技能，不挂全局 hook）**：与常驻 `AGENTS.md` / 全局规则分工，按需执行“收集证据（轻量 diff 扫描 + 浏览器无障碍树/截图）→ 删字测试（保护必需功能性提示）→ 信息信道分离（JSDoc / ARIA / `sr-only` / Tooltip）→ 防逃逸复核”。附 `references/ui-copy-rules.json` 规则数据与 `scripts/gate.py`（`scan` 提示模式、`rules` 契约校验、`--selfcheck` 正反夹具自检），以及中英文 `AGENTS.md` 可复用规则模板。
+- **`audit.py` 纳入 `UI 微文案规则自检`**，`build-plugin.py` 纳入 `lj-ui-copy-skill` 打包分发，`lj-skills/SKILL.md` 补齐路由提示与交付前扫描命令（不加入 `lj-gate.py` 的 PreToolUse/PostToolUse 钩子）。
+
+### 改进
+
+- **跨运行时正本路径补全**：4 个 `SKILL.md` 的 `$SUITE_ROOT` 探测与 6 个 `gate.py` 的门禁内核发现逻辑均补入 `$HOME/.agents/skills` 与 `.agents/skills`（排在 `~/.qoder/skills`、`~/.claude/skills` 之前），对齐 Codex / Antigravity / Claude Code 共用正本的布局。
+
 ## v2.9.3（2026-12-26）
 
 把 2026-11-08 这一轮已落地并验证通过的改动正式收版，补齐版本号一致性并重打交付包。

@@ -74,9 +74,7 @@ def gatekit_path():
     env = os.environ.get("LJ_GATEKIT")
     if env and os.path.isfile(env):
         return env
-    for root in (SUITE_DIR, os.path.join(os.path.expanduser("~"), ".qoder", "skills"),
-                 os.path.join(os.path.expanduser("~"), ".claude", "skills"),
-                 os.path.join(".qoder", "skills")):
+    for root in (SUITE_DIR, os.path.join(os.path.expanduser("~"), ".agents", "skills"), os.path.join(os.path.expanduser("~"), ".qoder", "skills"), os.path.join(os.path.expanduser("~"), ".claude", "skills"), os.path.join(".agents", "skills"), os.path.join(".qoder", "skills")):
         for rel in GATEKIT_REL_PATHS:
             cand = os.path.normpath(os.path.join(root, rel))
             if os.path.isfile(cand):

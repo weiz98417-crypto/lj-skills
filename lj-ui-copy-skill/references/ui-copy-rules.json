@@ -1,0 +1,35 @@
+{
+  "schema": "ui-copy-rules-1",
+  "extensions": [".tsx", ".jsx", ".vue", ".html", ".htm", ".svelte"],
+  "ignore_dirs": ["node_modules", ".next", "dist", "build", ".git", "__pycache__"],
+  "rules": [
+    {
+      "id": "muted-or-small-text",
+      "kind": "regex",
+      "severity": "candidate",
+      "pattern": "(text-muted-foreground|text-xs\\b|text-\\[1[0-3]px\\]|font-size\\s*:\\s*1[0-3]px|class(?:Name)?=[\"'][^\"']*\\b(?:helper|caption|hint|subtext|subtitle)\\b)",
+      "why": "弱化色或 <=13px 小字是冗余微文案的高频栖息地；此处仅列为待过删字测试的候选，币种/时区/密码规则/不可逆警告等必需提示应保留。"
+    },
+    {
+      "id": "jsx-inline-noise-comment",
+      "kind": "regex",
+      "severity": "candidate",
+      "pattern": "\\{/\\*\\s*(?:render|show|display|渲染|显示|展示)\\b[^*]{1,60}\\*/\\}",
+      "why": "JSX 内部复述元素功能的行内流水账注释属于“注释污染”；设计意图与业务规则应移到组件顶部 JSDoc 或 TS Prop 注释。"
+    },
+    {
+      "id": "loose-helper-prop",
+      "kind": "regex",
+      "severity": "candidate",
+      "pattern": "\\b(helperText|subTitle|subtitle)\\s*\\??\\s*:",
+      "why": "宽松的 helperText / subtitle prop 会诱使后续调用点不断填充冗余小字；若无必要，收敛 API 或改为 infoTooltip 渐进式披露。"
+    },
+    {
+      "id": "redundant-action-helper",
+      "kind": "regex",
+      "severity": "candidate",
+      "pattern": "(点击后将|点击此按钮|输入关键词搜索|在这里输入您的)",
+      "why": "直接复述按钮或输入框显而易见行为的提示语通常通不过删字测试，应改为清晰标签或直接删除。"
+    }
+  ]
+}

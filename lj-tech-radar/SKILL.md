@@ -33,10 +33,10 @@ metadata:
 - **缓存命中就照抄原 `verified_at`**，不许把日期刷成今天来冒充"本次已验证"。刷新日期只能对应一次真实检索。
 - **`evidence` 里的每条来源都必须能在本次检索结果里找到**。搜索全失败时写 `无法验证——搜索结果不足`，不要凭训练记忆编一条来源或结论。
 
-> **路径约定（跨运行时）**：`$SUITE_ROOT` 指技能根目录——本技能所在目录的父目录，六个技能并列在它下面。Qoder 用户级通常是 `~/.qoder/skills`，Claude Code 是 `~/.claude/skills`，项目级安装是 `<项目>/.qoder/skills`。第一次要读兄弟技能或套件共享文件时先定位一次：
+> **路径约定（跨运行时）**：`$SUITE_ROOT` 指技能根目录——本技能所在目录的父目录，六个技能并列在它下面。Codex/Antigravity/跨工具正本通常是 `~/.agents/skills`，Qoder 用户级是 `~/.qoder/skills`，Claude Code 是 `~/.claude/skills`，项目级安装是 `<项目>/.agents/skills` 或 `<项目>/.qoder/skills`。第一次要读兄弟技能或套件共享文件时先定位一次：
 >
 > ```bash
-> SUITE_ROOT=$(for d in "$HOME/.qoder/skills" "$HOME/.claude/skills" ".qoder/skills"; do [ -d "$d/lj-skills" ] && echo "$d" && break; done)
+> SUITE_ROOT=$(for d in "$HOME/.agents/skills" "$HOME/.qoder/skills" "$HOME/.claude/skills" ".agents/skills" ".qoder/skills"; do [ -d "$d/lj-skills" ] && echo "$d" && break; done)
 > ```
 >
 > 三个都探不到时，把**本技能目录的父目录**当作 `$SUITE_ROOT`——开发树里七个目录就是并列关系（技能还没安装、直接在源码目录里跑时就属于这种）。

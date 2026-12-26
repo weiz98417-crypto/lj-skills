@@ -1,4 +1,4 @@
-# lj-skills (v2.9.3)
+# lj-skills (v2.10.0)
 
 AI 与行业结合、AI 赋能求职的技能套件。
 
@@ -13,6 +13,7 @@ AI 与行业结合、AI 赋能求职的技能套件。
 | `lj-product-skill/` | 产品全生命周期文档教练 |
 | `lj-proposal-skill/` | AI 项目提案与一页纸决策摘要生成 |
 | `lj-tech-radar/` | 共享技术成熟度雷达 |
+| `lj-ui-copy-skill/` | 前端 UI 微文案减法审查（删字测试、信息信道分离、无障碍树复核与 `AGENTS.md` 规则模板） |
 | `commands/` | 斜杠命令入口（`lj-career.md`） |
 
 ## 文档与安装
