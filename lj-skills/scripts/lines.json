@@ -1,0 +1,190 @@
+{
+ "default_line": "industry",
+ "lines": {
+  "career": {
+   "atoms_rel": [
+    "references/atoms-interview.jsonl"
+   ],
+   "example_id": null,
+   "ground": null,
+   "id_re": null,
+   "id_shape": null,
+   "kb_dir_rel": "references",
+   "kb_prefix": "atoms",
+   "label": "career（求职教练线）",
+   "link_probe": false,
+   "link_probe_note": "这一层的 334 条没有 URL 字段（出处是本地素材 + cite 偏移），回访不适用；逐字回指由 lj-career-skill/scripts/gate.py atoms 管。",
+   "skill_dir": "lj-career-skill",
+   "validator": "career-gate",
+   "validator_cmd": "python lj-career-skill/scripts/gate.py atoms --references lj-career-skill/references"
+  },
+  "efficiency": {
+   "atoms_rel": [
+    "references/atoms-workflow-ai.jsonl"
+   ],
+   "benchmark_word_re": "行业平均|行业普遍|行业基准|行业公认|全行业|平均水平|渗透率|经核实",
+   "case_heading_re": "案例|对标|同行|谁在用|谁做过|参考做法",
+   "case_line_re": "案例|对标|同行|别家|其他企业|其他公司|已有用户|用户反馈说",
+   "enums": "shared",
+   "example_id": "wfai-a01",
+   "ground": {
+    "archives": [
+     "lj-efficiency-skill-workspace/sources"
+    ],
+    "atoms": "lj-efficiency-skill/references/atoms-workflow-ai.jsonl",
+    "material": "lj-efficiency-skill/references/workflow-ai-samples.md",
+    "report": "lj-efficiency-skill-workspace/ATOMS-GROUND-EFFICIENCY.txt"
+   },
+   "id_re": "^wfai-[a-z]\\d{2,3}$",
+   "id_shape": "wfai-<一个字母组号><2~3 位数字>，如 wfai-a01 / wfai-c04",
+   "kb_dir_rel": "references",
+   "kb_prefix": "atoms",
+   "label": "efficiency（工作流 AI 化线）",
+   "link_probe": true,
+   "quant_hint": "（这一层记的是官方页面原文，不是提效测量）",
+   "required": "shared",
+   "schema_doc": "references/workflow-ai-samples.md（字段口径沿用 industry 的 ATOMS_SCHEMA.md）",
+   "skill_dir": "lj-efficiency-skill",
+   "validator": "atoms_check"
+  },
+  "industry": {
+   "atoms_rel": [
+    "references/user-knowledge-base/atoms-official-samples.jsonl"
+   ],
+   "benchmark_word_re": "行业平均|行业普遍|行业基准|行业公认|全行业|平均水平|渗透率|经核实",
+   "case_heading_re": "案例|对标|同行|谁做过",
+   "case_line_re": "案例|对标|同行|企业|公司|样本",
+   "enums": "shared",
+   "example_id": "zjtx-a01",
+   "ground": {
+    "archives": [
+     "lj-industry-skill-workspace/sources/zjtx-hy/txt"
+    ],
+    "atoms": "lj-industry-skill/references/user-knowledge-base/atoms-official-samples.jsonl",
+    "material": "lj-industry-skill/references/cases-official-samples.md",
+    "report": "lj-industry-skill-workspace/ATOMS-GROUND-INDUSTRY.txt"
+   },
+   "id_re": null,
+   "id_shape": null,
+   "kb_dir_rel": "references/user-knowledge-base",
+   "kb_prefix": null,
+   "label": "industry（行业诊断线）",
+   "link_probe": true,
+   "quant_hint": "（素材层 B 节）",
+   "required": "shared",
+   "schema_doc": "references/user-knowledge-base/ATOMS_SCHEMA.md",
+   "skill_dir": "lj-industry-skill",
+   "validator": "atoms_check"
+  },
+  "proposal": {
+   "atoms_rel": [
+    "references/atoms-procurement-notices.jsonl"
+   ],
+   "benchmark_word_re": "行业平均|行业普遍|行业基准|行业公认|全行业|平均水平|渗透率|经核实",
+   "case_heading_re": "原子层|公告事实|采购记录",
+   "case_line_re": "公告|废标|流标|中标|成交|采购预算|预算线|交易中心",
+   "enums": "shared",
+   "example_id": "jl-a01",
+   "ground": {
+    "archives": [
+     "lj-proposal-skill-workspace/mine_src",
+     "lj-proposal-skill-workspace/expand_src",
+     "lj-proposal-skill-workspace/sources",
+     "lj-proposal-skill-workspace/atoms_round2",
+     "lj-proposal-skill-workspace/atoms_pilot"
+    ],
+    "atoms": "lj-proposal-skill/references/atoms-procurement-notices.jsonl",
+    "material": "lj-proposal-skill/references/procurement-notice-samples.md",
+    "report": "lj-proposal-skill-workspace/ATOMS-GROUND-PROPOSAL.txt"
+   },
+   "id_re": "^jl-[a-z]\\d{2,3}$",
+   "id_shape": "jl-<一个字母组号><2~3 位数字>，如 jl-a01 / jl-b07（组内条目超过 99 条后用三位，仍不许自造形状）",
+   "kb_dir_rel": "references",
+   "kb_prefix": "atoms",
+   "label": "proposal（立项提案线）",
+   "link_probe": true,
+   "quant_hint": "",
+   "required": "shared",
+   "schema_doc": "ATOMS_SCHEMA.md",
+   "skill_dir": "lj-proposal-skill",
+   "validator": "atoms_check"
+  }
+ },
+ "schema": "lines-1",
+ "shared": {
+  "enums": {
+   "benchmark_use": [
+    "no",
+    "regional_reference",
+    "industry_baseline"
+   ],
+   "confidence": [
+    "high",
+    "medium",
+    "low"
+   ],
+   "effect_basis": [
+    "single_enterprise_self_report",
+    "official_regional_cluster_statistic",
+    "trend_restated_unattributed",
+    "third_party_measured",
+    "no_effect_reported"
+   ],
+   "effect_kind": [
+    "quantified",
+    "not_quantified"
+   ],
+   "status": [
+    "active",
+    "needs_recheck",
+    "retired"
+   ],
+   "subject_scope": [
+    "single_enterprise",
+    "region_cluster",
+    "industry_trend",
+    "unknown"
+   ],
+   "type": [
+    "case",
+    "data",
+    "policy",
+    "tech"
+   ]
+  },
+  "required": [
+   "schema_version",
+   "id",
+   "type",
+   "industry",
+   "region",
+   "title",
+   "scenario",
+   "action",
+   "effect_kind",
+   "effect_quote",
+   "caliber",
+   "source_type",
+   "publisher",
+   "published_on",
+   "accessed_on",
+   "source_url",
+   "source_page",
+   "material_file",
+   "material_entry",
+   "subject_scope",
+   "effect_basis",
+   "third_party_measured",
+   "benchmark_use",
+   "benchmark_note",
+   "org_exact",
+   "publisher_verified",
+   "confidence",
+   "blind_spot",
+   "review_days",
+   "review_due",
+   "expire_if",
+   "status"
+  ]
+ }
+}

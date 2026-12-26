@@ -1,0 +1,55 @@
+{
+  "cache_version": "1.1",
+  "_schema_note": "Entries migrated 2026-10-05 from the single-`ring` schema to ring_efficiency/ring_industry (SKILL.md「radar.json 缓存结构」). Migration was schema-only: every verified_at and evidence string below is copied verbatim from the shipped cache, no search was re-run, and no ring was invented. ring_efficiency=null means the cache holds no evidence for the efficiency profile of that entry, NOT that the entry was judged for it. None of these 8 rows carries a URL in evidence, and all verified_at are >24h old, so per SKILL.md「缓存命中 + 超过 24h → 忽略缓存，执行搜索验证」 every row is 待重搜 before it may be quoted as a current conclusion.",
+  "last_updated": "2026-06-30T18:00:00Z",
+  "entries": {
+    "通用大模型API(RAG)": {
+      "ring_efficiency": null,
+      "ring_industry": "adopt",
+      "verified_at": "2026-06-30",
+      "evidence": "10+ 企业案例(OPLOG/Mahindra/腾讯云), 3+ 厂商, GA产品"
+    },
+    "AI销量预测": {
+      "ring_efficiency": null,
+      "ring_industry": "adopt",
+      "verified_at": "2026-06-30",
+      "evidence": "美宜佳37K门店,凯辉87%准确率,罗森99.9%库存准确率"
+    },
+    "智能补货系统": {
+      "ring_efficiency": null,
+      "ring_industry": "adopt",
+      "verified_at": "2026-06-30",
+      "evidence": "海鼎40%百强覆盖,95%门店采纳率,ROI已验证"
+    },
+    "AI视觉识别防损": {
+      "ring_efficiency": null,
+      "ring_industry": "adopt",
+      "verified_at": "2026-06-30",
+      "evidence": "Ostrakon-VL-8B,生源超市年省78.8万,多地政府推广"
+    },
+    "云值守AI": {
+      "ring_efficiency": null,
+      "ring_industry": "trial",
+      "verified_at": "2026-06-30",
+      "evidence": "微店24(34K门店),快进商店(近万),3+厂商,生态演进中"
+    },
+    "AI智能排班": {
+      "ring_efficiency": null,
+      "ring_industry": "adopt",
+      "verified_at": "2026-06-30",
+      "evidence": "盖雅数万门店年省1亿+,i人事500+客户,ROI已验证"
+    },
+    "电子价签": {
+      "ring_efficiency": null,
+      "ring_industry": "adopt",
+      "verified_at": "2026-06-30",
+      "evidence": "天津政策鼓励,成熟商用,Hanshow等多家供应商"
+    },
+    "动态定价ML": {
+      "ring_efficiency": null,
+      "ring_industry": "trial",
+      "verified_at": "2026-06-30",
+      "evidence": "瑞幸31K门店个性化,星巴克DeepBrew,但企业级方案仍在成熟"
+    }
+  }
+}

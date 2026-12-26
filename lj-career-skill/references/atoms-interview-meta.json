@@ -1,0 +1,2478 @@
+{
+ "anchor_scope_blocks": {
+  "anchor_scope-01": [
+   [
+    "scoring_anchor_scope",
+    {
+     "cite": {
+      "end": 15,
+      "file": "role-tracks/ai-application.md",
+      "line": 149,
+      "start": 0
+     },
+     "text": "## 部分三:追问深度分档规则"
+    }
+   ]
+  ],
+  "anchor_scope-02": [
+   [
+    "scoring_anchor_scope",
+    {
+     "cite": {
+      "end": 53,
+      "file": "role-tracks/ai-algorithm.md",
+      "line": 6,
+      "start": 0
+     },
+     "text": "- 结构:部分一 10 题序(面试主流程);部分二主题库 20 题(备选/加面);部分三追问深度分档规则。"
+    }
+   ]
+  ],
+  "anchor_scope-03": [
+   [
+    "scoring_anchor_scope",
+    {
+     "cite": {
+      "end": 14,
+      "file": "role-tracks/ai-product.md",
+      "line": 157,
+      "start": 0
+     },
+     "text": "# 部分三:追问深度分档规则"
+    }
+   ]
+  ],
+  "anchor_scope-04": [
+   [
+    "scoring_anchor_scope",
+    {
+     "cite": {
+      "end": 15,
+      "file": "role-tracks/ai-solution.md",
+      "line": 209,
+      "start": 0
+     },
+     "text": "## 部分三:追问深度分档规则"
+    }
+   ]
+  ],
+  "anchor_scope-05": [
+   [
+    "scoring_anchor_scope",
+    {
+     "cite": {
+      "end": 20,
+      "file": "role-tracks/data.md",
+      "line": 148,
+      "start": 0
+     },
+     "text": "## 部分三:追问深度分档规则(数据岗)"
+    }
+   ]
+  ],
+  "anchor_scope-06": [
+   [
+    "layering_note",
+    {
+     "cite": {
+      "end": 41,
+      "file": "real-interviews/new-points-2026.md",
+      "line": 7,
+      "start": 2
+     },
+     "rule_verbatim": "一条考点 = 一个可判分的追问方向，不是完整答案；\"合格回答要覆盖\"即评分点。"
+    }
+   ]
+  ],
+  "anchor_scope-07": [
+   [
+    "scoring_anchor_scope",
+    {
+     "cite": {
+      "end": 19,
+      "file": "scoring.md",
+      "line": 14,
+      "start": 3
+     },
+     "text": "题型细分锚点(冲突时以分型为准)"
+    }
+   ]
+  ]
+ },
+ "atoms_file": "atoms-interview.jsonl",
+ "block_path_legend": {
+  "anchor_scope_blocks": "判分锚点归属块：scoring_anchor_scope / layering_note",
+  "license_blocks": "许可声明块：source.license / source.license_basis / source.origin / source.self_authored / source.pinned_commit / source.snapshot_generated_at / source.blob_scheme / expiry.pinned_commit / expiry.snapshot_generated_at",
+  "marker_blocks": "追问标签块：levels[].marker_verbatim",
+  "null_reason_blocks": "缺项口径块：scoring_anchor_null_reason / stem_null_reason / blind_spot / stem_is",
+  "part_blocks": "部分归属块：part",
+  "provenance_blocks": "来源说明块：provenance_statement / expiry.basis",
+  "rule_blocks": "判分规则块：expiry.void_when / expiry.may_not_be_cited_as / expiry.may_not_be_cited_as_reason / expiry.bank_processed_at / expiry.has_revisitable_url / expiry.no_url_rule / expiry.source_type_rule / source.source_type_rule"
+ },
+ "global_keys": {
+  "atom_version": "1"
+ },
+ "how_to_resolve": [
+  "1) 逐行 json.loads(一行) —— 每行仍是一个完整 JSON 对象。",
+  "2) 行内的 license_ref / rules_ref / provenance_ref / part_ref / anchor_scope_ref / null_reason_ref取本文件对应 *_blocks[<id>]；块里是 [[路径, 值], …]，按点分路径把值放回原位（路径里的点就是嵌套键，如 source.license）。",
+  "3) 行内 cite 若写成 [line,start,end]，file 取该行的 cite_file；写成 [file,line,start,end] 用自带 file。line 是 1-based，start/end 是该行内字符偏移，正文 = 该行[start:end]。",
+  "4) levels[].marker_ref → marker_blocks[<id>] 取回 marker_verbatim，并按 marker_cite={line: cite.line, start: cite.start-len(marker), end: cite.start} 重算坐标。",
+  "5) _same_as {路径: 兄弟路径} = 同一行里抄了两遍的正文只留一份，解引用时把兄弟路径的值复制回来。",
+  "6) null_defaults {路径: [kind,…]}：该 kind 下这个键恒为 null，所以行里省掉了，解引用时补回 null。",
+  "7) global_keys 里的字段（atom_version）所有条目全同，提到本文件顶层。"
+ ],
+ "license_blocks": {
+  "license-01": [
+   [
+    "source.license",
+    "Apache-2.0（素材池 ai-engineering-interview-questions）"
+   ],
+   [
+    "source.license_basis",
+    {
+     "cite": {
+      "end": 68,
+      "file": "role-tracks/ai-application.md",
+      "line": 3,
+      "start": 0
+     },
+     "text": "> 来源:ai-engineering-interview-questions(Apache-2.0)+ 蒸馏加工 2026-08-24"
+    }
+   ],
+   [
+    "source.origin",
+    "external_pool"
+   ],
+   [
+    "source.self_authored",
+    false
+   ]
+  ],
+  "license-02": [
+   [
+    "source.license",
+    "Apache-2.0（素材池 ai-engineering-interview-questions）"
+   ],
+   [
+    "source.license_basis",
+    {
+     "cite": {
+      "end": 66,
+      "file": "role-tracks/ai-algorithm.md",
+      "line": 3,
+      "start": 0
+     },
+     "text": "来源:ai-engineering-interview-questions(Apache-2.0)+ 蒸馏加工 2026-08-24"
+    }
+   ],
+   [
+    "source.origin",
+    "external_pool"
+   ],
+   [
+    "source.self_authored",
+    false
+   ]
+  ],
+  "license-03": [
+   [
+    "source.license",
+    "suite-owned（自建题，无外部语料可声称）"
+   ],
+   [
+    "source.license_basis",
+    {
+     "cite": {
+      "end": 66,
+      "file": "role-tracks/ai-algorithm.md",
+      "line": 3,
+      "start": 0
+     },
+     "text": "来源:ai-engineering-interview-questions(Apache-2.0)+ 蒸馏加工 2026-08-24"
+    }
+   ],
+   [
+    "source.origin",
+    "self_authored"
+   ],
+   [
+    "source.self_authored",
+    true
+   ]
+  ],
+  "license-04": [
+   [
+    "source.license",
+    "Apache-2.0（素材池 ai-engineering-interview-questions）"
+   ],
+   [
+    "source.license_basis",
+    {
+     "cite": {
+      "end": 123,
+      "file": "role-tracks/ai-product.md",
+      "line": 3,
+      "start": 0
+     },
+     "text": "来源:旧 interview-coach product-questions/behavioral-questions + ai-engineering-interview-questions(Apache-2.0)+ 自建,2026-08-24"
+    }
+   ],
+   [
+    "source.origin",
+    "external_pool"
+   ],
+   [
+    "source.self_authored",
+    false
+   ]
+  ],
+  "license-05": [
+   [
+    "source.license",
+    "suite-owned（自建题，无外部语料可声称）"
+   ],
+   [
+    "source.license_basis",
+    {
+     "cite": {
+      "end": 123,
+      "file": "role-tracks/ai-product.md",
+      "line": 3,
+      "start": 0
+     },
+     "text": "来源:旧 interview-coach product-questions/behavioral-questions + ai-engineering-interview-questions(Apache-2.0)+ 自建,2026-08-24"
+    }
+   ],
+   [
+    "source.origin",
+    "self_authored"
+   ],
+   [
+    "source.self_authored",
+    true
+   ]
+  ],
+  "license-06": [
+   [
+    "source.license",
+    "suite-owned（自建题，无外部语料可声称）"
+   ],
+   [
+    "source.license_basis",
+    {
+     "cite": {
+      "end": 95,
+      "file": "role-tracks/ai-solution.md",
+      "line": 3,
+      "start": 0
+     },
+     "text": "**来源**:ai-engineering-interview-questions(Apache-2.0)+ lj-proposal-skill 方案评审维度 + 自建,2026-08-24"
+    }
+   ],
+   [
+    "source.origin",
+    "self_authored"
+   ],
+   [
+    "source.self_authored",
+    true
+   ]
+  ],
+  "license-07": [
+   [
+    "source.license",
+    "Apache-2.0（素材池 ai-engineering-interview-questions）"
+   ],
+   [
+    "source.license_basis",
+    {
+     "cite": {
+      "end": 95,
+      "file": "role-tracks/ai-solution.md",
+      "line": 3,
+      "start": 0
+     },
+     "text": "**来源**:ai-engineering-interview-questions(Apache-2.0)+ lj-proposal-skill 方案评审维度 + 自建,2026-08-24"
+    }
+   ],
+   [
+    "source.origin",
+    "external_pool"
+   ],
+   [
+    "source.self_authored",
+    false
+   ]
+  ],
+  "license-08": [
+   [
+    "source.license",
+    "suite-owned（自建题，无外部语料可声称）"
+   ],
+   [
+    "source.license_basis",
+    {
+     "cite": {
+      "end": 101,
+      "file": "role-tracks/data.md",
+      "line": 3,
+      "start": 0
+     },
+     "text": "> 来源:ai-engineering-interview-questions(Apache-2.0)+ 旧 interview-coach tech-questions + 自建,2026-08-24"
+    }
+   ],
+   [
+    "source.origin",
+    "self_authored"
+   ],
+   [
+    "source.self_authored",
+    true
+   ]
+  ],
+  "license-09": [
+   [
+    "source.license",
+    "Apache-2.0（素材池 ai-engineering-interview-questions）"
+   ],
+   [
+    "source.license_basis",
+    {
+     "cite": {
+      "end": 101,
+      "file": "role-tracks/data.md",
+      "line": 3,
+      "start": 0
+     },
+     "text": "> 来源:ai-engineering-interview-questions(Apache-2.0)+ 旧 interview-coach tech-questions + 自建,2026-08-24"
+    }
+   ],
+   [
+    "source.origin",
+    "external_pool"
+   ],
+   [
+    "source.self_authored",
+    false
+   ]
+  ],
+  "license-10": [
+   [
+    "source.license",
+    "MIT"
+   ],
+   [
+    "source.license_basis",
+    {
+     "cite": {
+      "end": 120,
+      "file": "real-interviews/attrition-real.md",
+      "line": 5,
+      "start": 2
+     },
+     "text": "素材：本地只读快照 agent-interview-hub（GitHub, MIT），钉死 commit `24f8d63f10872be8fe0d95b1bc46ed38a6226c88`；快照采集口径 **2026-09-11**。"
+    }
+   ],
+   [
+    "source.origin",
+    "upstream_agent_interview_hub"
+   ],
+   [
+    "source.self_authored",
+    false
+   ],
+   [
+    "source.pinned_commit",
+    "24f8d63f10872be8fe0d95b1bc46ed38a6226c88"
+   ],
+   [
+    "source.snapshot_generated_at",
+    "2026-09-11"
+   ],
+   [
+    "expiry.pinned_commit",
+    "24f8d63f10872be8fe0d95b1bc46ed38a6226c88"
+   ],
+   [
+    "expiry.snapshot_generated_at",
+    "2026-09-11"
+   ]
+  ],
+  "license-11": [
+   [
+    "source.license",
+    "MIT"
+   ],
+   [
+    "source.license_basis",
+    {
+     "cite": {
+      "end": 122,
+      "file": "real-interviews/company-profiles-real.md",
+      "line": 5,
+      "start": 2
+     },
+     "text": "素材：本地只读快照 agent-interview-hub（GitHub, MIT），钉死 commit `24f8d63f10872be8fe0d95b1bc46ed38a6226c88`；快照采集口径日期 **2026-09-11**。"
+    }
+   ],
+   [
+    "source.origin",
+    "upstream_agent_interview_hub"
+   ],
+   [
+    "source.self_authored",
+    false
+   ],
+   [
+    "source.pinned_commit",
+    "24f8d63f10872be8fe0d95b1bc46ed38a6226c88"
+   ],
+   [
+    "source.snapshot_generated_at",
+    "2026-09-11"
+   ],
+   [
+    "expiry.pinned_commit",
+    "24f8d63f10872be8fe0d95b1bc46ed38a6226c88"
+   ],
+   [
+    "expiry.snapshot_generated_at",
+    "2026-09-11"
+   ]
+  ],
+  "license-12": [
+   [
+    "source.license",
+    "MIT"
+   ],
+   [
+    "source.license_basis",
+    {
+     "cite": {
+      "end": 70,
+      "file": "real-interviews/attrition-real.md",
+      "line": 6,
+      "start": 2
+     },
+     "text": "遵守 `license_note`：单源连续原文引用不超过一句话，其余为归纳。原文日期照实标（2024/2025 不伪装成 2026）。"
+    }
+   ],
+   [
+    "source.origin",
+    "upstream_agent_interview_hub"
+   ],
+   [
+    "source.self_authored",
+    false
+   ],
+   [
+    "source.pinned_commit",
+    "24f8d63f10872be8fe0d95b1bc46ed38a6226c88"
+   ],
+   [
+    "source.snapshot_generated_at",
+    "2026-09-11"
+   ],
+   [
+    "expiry.pinned_commit",
+    "24f8d63f10872be8fe0d95b1bc46ed38a6226c88"
+   ],
+   [
+    "expiry.snapshot_generated_at",
+    "2026-09-11"
+   ]
+  ],
+  "license-13": [
+   [
+    "source.license",
+    "MIT"
+   ],
+   [
+    "source.license_basis",
+    {
+     "cite": {
+      "end": 89,
+      "file": "real-interviews/company-profiles-real.md",
+      "line": 6,
+      "start": 2
+     },
+     "text": "遵守素材库 `license_note`：单源连续原文引用不超过一句话，其余均为归纳。原文日期照实标——2025/2024 的实录标 2025/2024，不伪装成 2026。"
+    }
+   ],
+   [
+    "source.origin",
+    "upstream_agent_interview_hub"
+   ],
+   [
+    "source.self_authored",
+    false
+   ],
+   [
+    "source.pinned_commit",
+    "24f8d63f10872be8fe0d95b1bc46ed38a6226c88"
+   ],
+   [
+    "source.snapshot_generated_at",
+    "2026-09-11"
+   ],
+   [
+    "source.blob_scheme",
+    {
+     "cite": {
+      "end": 147,
+      "file": "real-interviews/company-profiles-real.md",
+      "line": 7,
+      "start": 0
+     },
+     "text": "> `blob` 前缀 = `https://github.com/Zchary1106/agent-interview-hub/blob/24f8d63f10872be8fe0d95b1bc46ed38a6226c88/`（无原始 URL 的 2024/2025 网络实录以仓库文件为出处）。"
+    }
+   ],
+   [
+    "expiry.pinned_commit",
+    "24f8d63f10872be8fe0d95b1bc46ed38a6226c88"
+   ],
+   [
+    "expiry.snapshot_generated_at",
+    "2026-09-11"
+   ]
+  ],
+  "license-14": [
+   [
+    "source.license",
+    "suite-owned（自建题，无外部语料可声称）"
+   ],
+   [
+    "source.license_basis",
+    {
+     "cite": {
+      "end": 107,
+      "file": "scenario-interviews.md",
+      "line": 3,
+      "start": 2
+     },
+     "text": "来源:参照开源场景题方法论(以本地语体重写)。当用户被要求设计 Agent Demo、内部工具、端侧应用、业务 Case,或岗位类为 AI 应用/AI 方案且深挖 ≥2 层时读取;不机械套用,按方向档裁剪深度。"
+    }
+   ],
+   [
+    "source.origin",
+    "self_authored"
+   ],
+   [
+    "source.self_authored",
+    true
+   ]
+  ],
+  "license-15": [
+   [
+    "source.license",
+    "suite-owned（自建题，无外部语料可声称）"
+   ],
+   [
+    "source.license_basis",
+    {
+     "cite": {
+      "end": 101,
+      "file": "role-tracks/data.md",
+      "line": 3,
+      "start": 2
+     },
+     "text": "来源:ai-engineering-interview-questions(Apache-2.0)+ 旧 interview-coach tech-questions + 自建,2026-08-24"
+    }
+   ],
+   [
+    "source.origin",
+    "self_authored"
+   ],
+   [
+    "source.self_authored",
+    true
+   ]
+  ],
+  "license-16": [
+   [
+    "source.license",
+    "suite-owned（自建题，无外部语料可声称）"
+   ],
+   [
+    "source.license_basis",
+    {
+     "cite": {
+      "end": 104,
+      "file": "retry.md",
+      "line": 3,
+      "start": 2
+     },
+     "text": "来源:参照开源弱项复练设计(以本地语体重写)，接入跨场次档案死因链。复练只用于 `partial / unverified / contradictory` 的项;已 `verified` 的项退出队列。"
+    }
+   ],
+   [
+    "source.origin",
+    "self_authored"
+   ],
+   [
+    "source.self_authored",
+    true
+   ]
+  ],
+  "license-17": [
+   [
+    "source.license",
+    "suite-owned（自建题，无外部语料可声称）"
+   ],
+   [
+    "source.license_basis",
+    {
+     "cite": {
+      "end": 41,
+      "file": "retro.md",
+      "line": 3,
+      "start": 2
+     },
+     "text": "来源:旧 retro-framework 并入;增量=追问死亡记录(入档案)。"
+    }
+   ],
+   [
+    "source.origin",
+    "self_authored"
+   ],
+   [
+    "source.self_authored",
+    true
+   ]
+  ],
+  "license-18": [
+   [
+    "source.license",
+    "suite-owned（自建题，无外部语料可声称）"
+   ],
+   [
+    "source.license_basis",
+    {
+     "cite": {
+      "end": 111,
+      "file": "scoring.md",
+      "line": 3,
+      "start": 2
+     },
+     "text": "来源:旧 feedback-rubric(并入)+ type-specific-rubric(并入),方向权重为本版新增。点评人格参考 liftoff(MIT):面试官角色、聚焦用户回答、答非所问直接点出、不过度冗长。"
+    }
+   ],
+   [
+    "source.origin",
+    "self_authored"
+   ],
+   [
+    "source.self_authored",
+    true
+   ]
+  ],
+  "license-19": [
+   [
+    "source.license",
+    "suite-owned（自建题，无外部语料可声称）"
+   ],
+   [
+    "source.license_basis",
+    {
+     "cite": {
+      "end": 65,
+      "file": "evidence-chain.md",
+      "line": 3,
+      "start": 2
+     },
+     "text": "来源:参照开源证据复盘方法论(以本地语体重写)，使用者视角通用版——AI 编程对话、项目记录、交付材料都能还原成可核验证据链。"
+    }
+   ],
+   [
+    "source.origin",
+    "self_authored"
+   ],
+   [
+    "source.self_authored",
+    true
+   ]
+  ],
+  "license-20": [
+   [
+    "source.license",
+    "suite-owned（自建题，无外部语料可声称）"
+   ],
+   [
+    "source.license_basis",
+    {
+     "cite": {
+      "end": 74,
+      "file": "session-contract.md",
+      "line": 3,
+      "start": 2
+     },
+     "text": "来源:参照开源面试契约设计(以本地语体重写)，并入方向档差异。契约是会话边界,不是表单——用户说\"直接开始\"时,一句话说明轮次+反馈策略后开题。"
+    }
+   ],
+   [
+    "source.origin",
+    "self_authored"
+   ],
+   [
+    "source.self_authored",
+    true
+   ]
+  ],
+  "license-21": [
+   [
+    "source.license",
+    "suite-owned（自建题，无外部语料可声称）"
+   ],
+   [
+    "source.license_basis",
+    {
+     "cite": {
+      "end": 73,
+      "file": "company-profiles.md",
+      "line": 4,
+      "start": 2
+     },
+     "text": "来源:2026-08-24 anysearch 检索的公开面经与攻略(掘金/牛客/知乎/超级简历等),可信度标注;不搬运面经原题(个人经历)。"
+    }
+   ],
+   [
+    "source.origin",
+    "self_authored"
+   ],
+   [
+    "source.self_authored",
+    true
+   ]
+  ],
+  "license-22": [
+   [
+    "source.license",
+    "suite-owned（自建题，无外部语料可声称）"
+   ],
+   [
+    "source.license_basis",
+    {
+     "cite": {
+      "end": 47,
+      "file": "entrance.md",
+      "line": 24,
+      "start": 3
+     },
+     "text": "JD 解析要点(参考 Job-Description-Parser 方法,该库 MIT)"
+    }
+   ],
+   [
+    "source.origin",
+    "self_authored"
+   ],
+   [
+    "source.self_authored",
+    true
+   ]
+  ]
+ },
+ "marker_blocks": {
+  "marker-01": [
+   [
+    "<marker>",
+    "**追问1(知识下沉)**:"
+   ]
+  ],
+  "marker-02": [
+   [
+    "<marker>",
+    "**追问2(真实场景矛盾)**:"
+   ]
+  ],
+  "marker-03": [
+   [
+    "<marker>",
+    "**追问3(大厂档特有·极限条件/权衡)**:"
+   ]
+  ],
+  "marker-04": [
+   [
+    "<marker>",
+    "**(大厂档第三层)**:"
+   ]
+  ],
+  "marker-05": [
+   [
+    "<marker>",
+    "追问1(知识下沉):"
+   ]
+  ],
+  "marker-06": [
+   [
+    "<marker>",
+    "追问2(真实场景矛盾):"
+   ]
+  ],
+  "marker-07": [
+   [
+    "<marker>",
+    "追问3(大厂档特有:极限条件/权衡):"
+   ]
+  ],
+  "marker-08": [
+   [
+    "<marker>",
+    "追问3(大厂档特有):"
+   ]
+  ],
+  "marker-09": [
+   [
+    "<marker>",
+    "①(知识下沉):"
+   ]
+  ],
+  "marker-10": [
+   [
+    "<marker>",
+    "②(真实场景矛盾):"
+   ]
+  ],
+  "marker-11": [
+   [
+    "<marker>",
+    "③(大厂档特有):"
+   ]
+  ],
+  "marker-12": [
+   [
+    "<marker>",
+    "(知识下沉):"
+   ]
+  ],
+  "marker-13": [
+   [
+    "<marker>",
+    "追问1(需求价值):"
+   ]
+  ],
+  "marker-14": [
+   [
+    "<marker>",
+    "追问2(取舍与数据):"
+   ]
+  ],
+  "marker-15": [
+   [
+    "<marker>",
+    "追问3(大厂档特有:商业/规模权衡):"
+   ]
+  ],
+  "marker-16": [
+   [
+    "<marker>",
+    "合格线:"
+   ]
+  ],
+  "marker-17": [
+   [
+    "<marker>",
+    "优秀线:"
+   ]
+  ],
+  "marker-18": [
+   [
+    "<marker>",
+    "大厂档特有(商业/规模权衡):"
+   ]
+  ],
+  "marker-19": [
+   [
+    "<marker>",
+    "追问3(规模):"
+   ]
+  ],
+  "marker-20": [
+   [
+    "<marker>",
+    "追问1(落地可行性)"
+   ]
+  ],
+  "marker-21": [
+   [
+    "<marker>",
+    "追问2(客户价值与 ROI)"
+   ]
+  ],
+  "marker-22": [
+   [
+    "<marker>",
+    "追问3(大厂档特有:规模化/异构环境)"
+   ]
+  ],
+  "marker-23": [
+   [
+    "<marker>",
+    "①(落地可行性)"
+   ]
+  ],
+  "marker-24": [
+   [
+    "<marker>",
+    "②(客户价值与 ROI)"
+   ]
+  ],
+  "marker-25": [
+   [
+    "<marker>",
+    "③(规模化/异构环境)"
+   ]
+  ],
+  "marker-26": [
+   [
+    "<marker>",
+    "追问1(数据质量/口径):"
+   ]
+  ],
+  "marker-27": [
+   [
+    "<marker>",
+    "追问2(真实场景约束):"
+   ]
+  ],
+  "marker-28": [
+   [
+    "<marker>",
+    "追问3(大厂档特有:规模与治理):"
+   ]
+  ],
+  "marker-29": [
+   [
+    "<marker>",
+    "- 第一层："
+   ]
+  ],
+  "marker-30": [
+   [
+    "<marker>",
+    "- 第二层："
+   ]
+  ],
+  "marker-31": [
+   [
+    "<marker>",
+    "- 第三层："
+   ]
+  ],
+  "marker-32": [
+   [
+    "<marker>",
+    "追问："
+   ]
+  ]
+ },
+ "meta_version": "1",
+ "null_defaults": {
+  "applies": [
+   "cross_company"
+  ],
+  "common_failure": [
+   "acceptance_criterion",
+   "architecture_judgment",
+   "bank_question",
+   "clarify_criterion",
+   "clarify_question",
+   "contract_field",
+   "contract_rule",
+   "death_taxonomy",
+   "direction_cut",
+   "direction_weight",
+   "drill_record_rule",
+   "drill_rule",
+   "evidence_rule",
+   "evidence_segment",
+   "feedback_field",
+   "followup_probe",
+   "jd_parsing_rule",
+   "profile_usage_rule",
+   "retro_probe",
+   "skeleton_step",
+   "tech_pool_question",
+   "type_anchor",
+   "variant_drill"
+  ],
+  "scoring_anchor": [
+   "architecture_judgment",
+   "attrition_item",
+   "bank_question",
+   "clarify_question",
+   "cross_company",
+   "direction_cut",
+   "evidence_redline",
+   "followup_probe",
+   "retro_probe",
+   "skeleton_step",
+   "tech_pool_question",
+   "variant_drill"
+  ]
+ },
+ "null_reason_blocks": {
+  "null_reason-01": [
+   [
+    "scoring_anchor_null_reason",
+    {
+     "cite": {
+      "end": 74,
+      "file": "real-interviews/attrition-real.md",
+      "line": 4,
+      "start": 0
+     },
+     "text": "> 它是判分与归因的证据层，不替换 `references/scoring.md`/`references/retro.md`，只给它们补真实素材。"
+    }
+   ],
+   [
+    "stem_is",
+    "interviewer_followup"
+   ]
+  ],
+  "null_reason-02": [
+   [
+    "stem_null_reason",
+    {
+     "cite": {
+      "end": 45,
+      "file": "real-interviews/company-profiles-real.md",
+      "line": 4,
+      "start": 0
+     },
+     "text": "> 它是给上面两层补真实素材，不替换它们；只写实录里出现过的轮次/追问/挂点，没出处不写。"
+    }
+   ],
+   [
+    "blind_spot",
+    {
+     "flag": false,
+     "rule": {
+      "cite": {
+       "end": 68,
+       "file": "real-interviews/index.md",
+       "line": 23,
+       "start": 5
+      },
+      "rule_verbatim": "中小\"档（100–1000 人）没有公司级实录**。七档素材全落在大厂或小微。中小档只能用通用画像，不要拿大厂实录当中小考法。"
+     }
+    }
+   ]
+  ],
+  "null_reason-03": [
+   [
+    "stem_null_reason",
+    {
+     "cite": {
+      "end": 45,
+      "file": "real-interviews/company-profiles-real.md",
+      "line": 4,
+      "start": 0
+     },
+     "text": "> 它是给上面两层补真实素材，不替换它们；只写实录里出现过的轮次/追问/挂点，没出处不写。"
+    }
+   ],
+   [
+    "blind_spot",
+    {
+     "flag": true,
+     "rule": {
+      "cite": {
+       "end": 28,
+       "file": "real-interviews/index.md",
+       "line": 24,
+       "start": 4
+      },
+      "rule_verbatim": "初创公司无一手中途实录**，只有题库与岗位要求。"
+     }
+    }
+   ]
+  ],
+  "null_reason-04": [
+   [
+    "scoring_anchor_null_reason",
+    {
+     "cite": {
+      "end": 49,
+      "file": "real-interviews/company-profiles-real.md",
+      "line": 78,
+      "start": 0
+     },
+     "text": "> 只收多家来源共同支持的观察；单家孤例（如\"阿里 Agent 概念筛掉 80% 候选人\"）不列。"
+    }
+   ],
+   [
+    "stem_null_reason",
+    {
+     "cite": {
+      "end": 49,
+      "file": "real-interviews/company-profiles-real.md",
+      "line": 78,
+      "start": 0
+     },
+     "text": "> 只收多家来源共同支持的观察；单家孤例（如\"阿里 Agent 概念筛掉 80% 候选人\"）不列。"
+    }
+   ]
+  ],
+  "null_reason-05": [
+   [
+    "scoring_anchor_null_reason",
+    {
+     "cite": {
+      "end": 51,
+      "file": "scenario-interviews.md",
+      "line": 31,
+      "start": 0
+     },
+     "text": "陌生行业不要求用户懂业务:答好的标志是\"说清如何让领域专家提供真值,再转成版本化、可回归的验收条件\"。"
+    }
+   ]
+  ],
+  "null_reason-06": [
+   [
+    "scoring_anchor_null_reason",
+    {
+     "cite": {
+      "end": 31,
+      "file": "scenario-interviews.md",
+      "line": 45,
+      "start": 2
+     },
+     "text": "高风险错误设阻断门禁;评测至少覆盖 正常/边界/异常/对抗"
+    }
+   ]
+  ],
+  "null_reason-07": [
+   [
+    "scoring_anchor_null_reason",
+    {
+     "cite": {
+      "end": 7,
+      "file": "scenario-interviews.md",
+      "line": 54,
+      "start": 3
+     },
+     "text": "分档裁剪"
+    }
+   ]
+  ],
+  "null_reason-08": [
+   [
+    "scoring_anchor_null_reason",
+    {
+     "cite": {
+      "end": 25,
+      "file": "scenario-interviews.md",
+      "line": 5,
+      "start": 3
+     },
+     "text": "回答骨架(引导用户按关系讲,不逼逐条报标题)"
+    }
+   ]
+  ],
+  "null_reason-09": [
+   [
+    "scoring_anchor_null_reason",
+    {
+     "cite": {
+      "end": 49,
+      "file": "scoring.md",
+      "line": 18,
+      "start": 10
+     },
+     "text": "判断逻辑 35% / 现实约束 30% / 边界意识 20% / 沟通 15%"
+    }
+   ]
+  ],
+  "null_reason-10": [
+   [
+    "scoring_anchor_null_reason",
+    {
+     "cite": {
+      "end": 17,
+      "file": "retry.md",
+      "line": 18,
+      "start": 3
+     },
+     "text": "变体化原则(不机械重复原题)"
+    }
+   ]
+  ],
+  "null_reason-11": [
+   [
+    "scoring_anchor_null_reason",
+    {
+     "cite": {
+      "end": 20,
+      "file": "retro.md",
+      "line": 1,
+      "start": 2
+     },
+     "text": "复盘框架(四象限 + 追问死亡记录)"
+    }
+   ]
+  ],
+  "null_reason-12": [
+   [
+    "scoring_anchor_null_reason",
+    {
+     "cite": {
+      "end": 53,
+      "file": "evidence-chain.md",
+      "line": 4,
+      "start": 2
+     },
+     "text": "触发:用户说\"这是我用 AI 做的项目\"(贴对话/记录/代码仓库链接),或简历中项目证据说不清来源时。"
+    }
+   ]
+  ]
+ },
+ "part_blocks": {
+  "part-01": [
+   [
+    "part",
+    "部分一:10 题序(破冰 → 基础 → 项目深挖 → 行为 → 反问)"
+   ]
+  ],
+  "part-02": [
+   [
+    "part",
+    "部分二:主题库 20 题"
+   ]
+  ],
+  "part-03": [
+   [
+    "part",
+    "部分一:10 题序(破冰 1 + 基础 3 + 项目深挖 4 + 行为 1 + 反问 1)"
+   ]
+  ],
+  "part-04": [
+   [
+    "part",
+    "部分二:主题库 20 题(按主题分节)"
+   ]
+  ],
+  "part-05": [
+   [
+    "part",
+    "部分一:10 题序"
+   ]
+  ],
+  "part-06": [
+   [
+    "part",
+    "部分一:10 题序(破冰1 + 基础2 + 项目深挖4 + 行为2 + 反问1)"
+   ]
+  ],
+  "part-07": [
+   [
+    "part",
+    "部分一:10 题序(破冰 1 + 基础 3 + 项目深挖 3 + 行为 2 + 反问 1)"
+   ]
+  ],
+  "part-08": [
+   [
+    "part",
+    "部分二:主题库(20 题,6 主题)"
+   ]
+  ],
+  "part-09": [
+   [
+    "part",
+    "先澄清这五个(一次一问,别全砸)"
+   ]
+  ],
+  "part-10": [
+   [
+    "part",
+    "两周 Demo 检查表"
+   ]
+  ],
+  "part-11": [
+   [
+    "part",
+    "验收标准(场景题说得通 = 本题通过)"
+   ]
+  ],
+  "part-12": [
+   [
+    "part",
+    "Agent 架构判断(技术侧)"
+   ]
+  ],
+  "part-13": [
+   [
+    "part",
+    "分档裁剪"
+   ]
+  ],
+  "part-14": [
+   [
+    "part",
+    "回答骨架(引导用户按关系讲,不逼逐条报标题)"
+   ]
+  ],
+  "part-15": [
+   [
+    "part",
+    "模型策略"
+   ]
+  ],
+  "part-16": [
+   [
+    "part",
+    "数据策略"
+   ]
+  ],
+  "part-17": [
+   [
+    "part",
+    "系统设计"
+   ]
+  ],
+  "part-18": [
+   [
+    "part",
+    "变体化原则(不机械重复原题)"
+   ]
+  ],
+  "part-19": [
+   [
+    "part",
+    "复盘时生成复练队列"
+   ]
+  ],
+  "part-20": [
+   [
+    "part",
+    "与档案联动"
+   ]
+  ],
+  "part-21": [
+   [
+    "part",
+    "每象限追问清单(引导式)"
+   ]
+  ],
+  "part-22": [
+   [
+    "part",
+    "翻车模式表(快速诊断)"
+   ]
+  ],
+  "part-23": [
+   [
+    "part",
+    "追问死亡记录(增量,写入 state-career.json)"
+   ]
+  ],
+  "part-24": [
+   [
+    "part",
+    "通用四维评分"
+   ]
+  ],
+  "part-25": [
+   [
+    "part",
+    "题型细分锚点(冲突时以分型为准)"
+   ]
+  ],
+  "part-26": [
+   [
+    "part",
+    "方向档 × 权重(大厂严 / 小微看契合)"
+   ]
+  ],
+  "part-27": [
+   [
+    "part",
+    "即时点评输出格式(每题答完给出)"
+   ]
+  ],
+  "part-28": [
+   [
+    "part",
+    "九段链(顺序输出,不用漂亮措辞盖漏洞)"
+   ]
+  ],
+  "part-29": [
+   [
+    "part",
+    "红线"
+   ]
+  ],
+  "part-30": [
+   [
+    "part",
+    "处理规则"
+   ]
+  ],
+  "part-31": [
+   [
+    "part",
+    "契约字段(与方向档/岗位类叠加)"
+   ]
+  ],
+  "part-32": [
+   [
+    "part",
+    "两种反馈策略"
+   ]
+  ],
+  "part-33": [
+   [
+    "part",
+    "弱项焦点(复练队列)"
+   ]
+  ],
+  "part-34": [
+   [
+    "part",
+    "单场预算与收尾"
+   ]
+  ],
+  "part-35": [
+   [
+    "part",
+    "会话账本(对话内维护的最小状态)"
+   ]
+  ],
+  "part-36": [
+   [
+    "part",
+    "仅覆盖:流程轮次 / 风格一句话 / 典型题型特征。每场训练按 `direction-profiles.md` 判定档位后,用本表覆盖出题风格。"
+   ]
+  ],
+  "part-37": [
+   [
+    "part",
+    "使用规则"
+   ]
+  ],
+  "part-38": [
+   [
+    "part",
+    "JD 解析要点(参考 Job-Description-Parser 方法,该库 MIT)"
+   ]
+  ]
+ },
+ "provenance_blocks": {
+  "provenance-01": [
+   [
+    "provenance_statement",
+    {
+     "cite": {
+      "end": 56,
+      "file": "role-tracks/ai-application.md",
+      "line": 5,
+      "start": 2
+     },
+     "text": "题目全部逐字引自素材池(492 题/16 章),每题标注来源章节;自建题为零,如出现以 `[自建]` 标注。"
+    }
+   ],
+   [
+    "expiry.basis",
+    {
+     "cite": {
+      "end": 56,
+      "file": "role-tracks/ai-application.md",
+      "line": 5,
+      "start": 2
+     },
+     "text": "题目全部逐字引自素材池(492 题/16 章),每题标注来源章节;自建题为零,如出现以 `[自建]` 标注。"
+    }
+   ]
+  ],
+  "provenance-02": [
+   [
+    "provenance_statement",
+    {
+     "cite": {
+      "end": 41,
+      "file": "role-tracks/ai-algorithm.md",
+      "line": 7,
+      "start": 2
+     },
+     "text": "题目均为素材池逐字引用(标注章节);仅反问件与算法岗特有手写题标注 [自建]。"
+    }
+   ],
+   [
+    "expiry.basis",
+    {
+     "cite": {
+      "end": 41,
+      "file": "role-tracks/ai-algorithm.md",
+      "line": 7,
+      "start": 2
+     },
+     "text": "题目均为素材池逐字引用(标注章节);仅反问件与算法岗特有手写题标注 [自建]。"
+    }
+   ]
+  ],
+  "provenance-03": [
+   [
+    "provenance_statement",
+    {
+     "cite": {
+      "end": 230,
+      "file": "role-tracks/ai-product.md",
+      "line": 5,
+      "start": 0
+     },
+     "text": "标注说明:`[旧product]` = 旧 interview-coach product-questions.md;`[旧behavioral]` = 旧 interview-coach behavioral-questions.md;`[池·Behavioral章]` / `[池·SystemDesign章]` = ai-engineering-interview-questions 对应章节(英文题目逐字引用,附意译);`[自建]` = 本文件新增。"
+    }
+   ],
+   [
+    "expiry.basis",
+    {
+     "cite": {
+      "end": 230,
+      "file": "role-tracks/ai-product.md",
+      "line": 5,
+      "start": 0
+     },
+     "text": "标注说明:`[旧product]` = 旧 interview-coach product-questions.md;`[旧behavioral]` = 旧 interview-coach behavioral-questions.md;`[池·Behavioral章]` / `[池·SystemDesign章]` = ai-engineering-interview-questions 对应章节(英文题目逐字引用,附意译);`[自建]` = 本文件新增。"
+    }
+   ]
+  ],
+  "provenance-04": [
+   [
+    "provenance_statement",
+    {
+     "cite": {
+      "end": 206,
+      "file": "role-tracks/ai-solution.md",
+      "line": 5,
+      "start": 0
+     },
+     "text": "**岗位定位**:AI 方案岗·企业落地·售前。考察的不是造模型,而是把客户业务问题翻译成可落地、可算账、能拿下单子的 AI 方案。所有池内题目逐字引用自题库抽取,出处标原章节名;[自建] 题为融合 lj-proposal-skill(领导关心结果/数字比形容词/小步快跑/ROI 数据源优先级/反对预案)与 proposal-reviewer(可落地抓手/竞品验证/黄金30秒叙事)评审维度自拟,不源自素材池。"
+    }
+   ],
+   [
+    "expiry.basis",
+    {
+     "cite": {
+      "end": 206,
+      "file": "role-tracks/ai-solution.md",
+      "line": 5,
+      "start": 0
+     },
+     "text": "**岗位定位**:AI 方案岗·企业落地·售前。考察的不是造模型,而是把客户业务问题翻译成可落地、可算账、能拿下单子的 AI 方案。所有池内题目逐字引用自题库抽取,出处标原章节名;[自建] 题为融合 lj-proposal-skill(领导关心结果/数字比形容词/小步快跑/ROI 数据源优先级/反对预案)与 proposal-reviewer(可落地抓手/竞品验证/黄金30秒叙事)评审维度自拟,不源自素材池。"
+    }
+   ]
+  ],
+  "provenance-05": [
+   [
+    "provenance_statement",
+    {
+     "cite": {
+      "end": 25,
+      "file": "role-tracks/data.md",
+      "line": 5,
+      "start": 2
+     },
+     "text": "池内题均逐字引用原文题目;自建题标注[自建]。"
+    }
+   ],
+   [
+    "expiry.basis",
+    {
+     "cite": {
+      "end": 25,
+      "file": "role-tracks/data.md",
+      "line": 5,
+      "start": 2
+     },
+     "text": "池内题均逐字引用原文题目;自建题标注[自建]。"
+    }
+   ]
+  ],
+  "provenance-06": [
+   [
+    "expiry.basis",
+    {
+     "cite": {
+      "end": 154,
+      "file": "real-interviews/index.md",
+      "line": 29,
+      "start": 2
+     },
+     "rule_verbatim": "快照：上游 `agent-interview-hub`（MIT）pinned commit `24f8d63f10872be8fe0d95b1bc46ed38a6226c88`，其 `data/interviews.json` 生成于 **2026-09-11**，62 条条目、49 条带可查 URL。"
+    }
+   ]
+  ],
+  "provenance-07": [
+   [
+    "expiry.basis",
+    {
+     "cite": {
+      "end": 120,
+      "file": "real-interviews/attrition-real.md",
+      "line": 5,
+      "start": 2
+     },
+     "rule_verbatim": "素材：本地只读快照 agent-interview-hub（GitHub, MIT），钉死 commit `24f8d63f10872be8fe0d95b1bc46ed38a6226c88`；快照采集口径 **2026-09-11**。"
+    }
+   ]
+  ],
+  "provenance-08": [
+   [
+    "expiry.basis",
+    {
+     "cite": {
+      "end": 122,
+      "file": "real-interviews/company-profiles-real.md",
+      "line": 5,
+      "start": 2
+     },
+     "rule_verbatim": "素材：本地只读快照 agent-interview-hub（GitHub, MIT），钉死 commit `24f8d63f10872be8fe0d95b1bc46ed38a6226c88`；快照采集口径日期 **2026-09-11**。"
+    }
+   ]
+  ],
+  "provenance-09": [
+   [
+    "provenance_statement",
+    {
+     "cite": {
+      "end": 107,
+      "file": "scenario-interviews.md",
+      "line": 3,
+      "start": 2
+     },
+     "text": "来源:参照开源场景题方法论(以本地语体重写)。当用户被要求设计 Agent Demo、内部工具、端侧应用、业务 Case,或岗位类为 AI 应用/AI 方案且深挖 ≥2 层时读取;不机械套用,按方向档裁剪深度。"
+    }
+   ],
+   [
+    "expiry.basis",
+    {
+     "cite": {
+      "end": 107,
+      "file": "scenario-interviews.md",
+      "line": 3,
+      "start": 2
+     },
+     "text": "来源:参照开源场景题方法论(以本地语体重写)。当用户被要求设计 Agent Demo、内部工具、端侧应用、业务 Case,或岗位类为 AI 应用/AI 方案且深挖 ≥2 层时读取;不机械套用,按方向档裁剪深度。"
+    }
+   ]
+  ],
+  "provenance-10": [
+   [
+    "provenance_statement",
+    {
+     "cite": {
+      "end": 101,
+      "file": "role-tracks/data.md",
+      "line": 3,
+      "start": 2
+     },
+     "text": "来源:ai-engineering-interview-questions(Apache-2.0)+ 旧 interview-coach tech-questions + 自建,2026-08-24"
+    }
+   ],
+   [
+    "expiry.basis",
+    {
+     "cite": {
+      "end": 101,
+      "file": "role-tracks/data.md",
+      "line": 3,
+      "start": 2
+     },
+     "text": "来源:ai-engineering-interview-questions(Apache-2.0)+ 旧 interview-coach tech-questions + 自建,2026-08-24"
+    }
+   ]
+  ],
+  "provenance-11": [
+   [
+    "provenance_statement",
+    {
+     "cite": {
+      "end": 104,
+      "file": "retry.md",
+      "line": 3,
+      "start": 2
+     },
+     "text": "来源:参照开源弱项复练设计(以本地语体重写)，接入跨场次档案死因链。复练只用于 `partial / unverified / contradictory` 的项;已 `verified` 的项退出队列。"
+    }
+   ],
+   [
+    "expiry.basis",
+    {
+     "cite": {
+      "end": 104,
+      "file": "retry.md",
+      "line": 3,
+      "start": 2
+     },
+     "text": "来源:参照开源弱项复练设计(以本地语体重写)，接入跨场次档案死因链。复练只用于 `partial / unverified / contradictory` 的项;已 `verified` 的项退出队列。"
+    }
+   ]
+  ],
+  "provenance-12": [
+   [
+    "provenance_statement",
+    {
+     "cite": {
+      "end": 41,
+      "file": "retro.md",
+      "line": 3,
+      "start": 2
+     },
+     "text": "来源:旧 retro-framework 并入;增量=追问死亡记录(入档案)。"
+    }
+   ],
+   [
+    "expiry.basis",
+    {
+     "cite": {
+      "end": 41,
+      "file": "retro.md",
+      "line": 3,
+      "start": 2
+     },
+     "text": "来源:旧 retro-framework 并入;增量=追问死亡记录(入档案)。"
+    }
+   ]
+  ],
+  "provenance-13": [
+   [
+    "provenance_statement",
+    {
+     "cite": {
+      "end": 111,
+      "file": "scoring.md",
+      "line": 3,
+      "start": 2
+     },
+     "text": "来源:旧 feedback-rubric(并入)+ type-specific-rubric(并入),方向权重为本版新增。点评人格参考 liftoff(MIT):面试官角色、聚焦用户回答、答非所问直接点出、不过度冗长。"
+    }
+   ],
+   [
+    "expiry.basis",
+    {
+     "cite": {
+      "end": 111,
+      "file": "scoring.md",
+      "line": 3,
+      "start": 2
+     },
+     "text": "来源:旧 feedback-rubric(并入)+ type-specific-rubric(并入),方向权重为本版新增。点评人格参考 liftoff(MIT):面试官角色、聚焦用户回答、答非所问直接点出、不过度冗长。"
+    }
+   ]
+  ],
+  "provenance-14": [
+   [
+    "provenance_statement",
+    {
+     "cite": {
+      "end": 65,
+      "file": "evidence-chain.md",
+      "line": 3,
+      "start": 2
+     },
+     "text": "来源:参照开源证据复盘方法论(以本地语体重写)，使用者视角通用版——AI 编程对话、项目记录、交付材料都能还原成可核验证据链。"
+    }
+   ],
+   [
+    "expiry.basis",
+    {
+     "cite": {
+      "end": 65,
+      "file": "evidence-chain.md",
+      "line": 3,
+      "start": 2
+     },
+     "text": "来源:参照开源证据复盘方法论(以本地语体重写)，使用者视角通用版——AI 编程对话、项目记录、交付材料都能还原成可核验证据链。"
+    }
+   ]
+  ],
+  "provenance-15": [
+   [
+    "provenance_statement",
+    {
+     "cite": {
+      "end": 74,
+      "file": "session-contract.md",
+      "line": 3,
+      "start": 2
+     },
+     "text": "来源:参照开源面试契约设计(以本地语体重写)，并入方向档差异。契约是会话边界,不是表单——用户说\"直接开始\"时,一句话说明轮次+反馈策略后开题。"
+    }
+   ],
+   [
+    "expiry.basis",
+    {
+     "cite": {
+      "end": 74,
+      "file": "session-contract.md",
+      "line": 3,
+      "start": 2
+     },
+     "text": "来源:参照开源面试契约设计(以本地语体重写)，并入方向档差异。契约是会话边界,不是表单——用户说\"直接开始\"时,一句话说明轮次+反馈策略后开题。"
+    }
+   ]
+  ],
+  "provenance-16": [
+   [
+    "provenance_statement",
+    {
+     "cite": {
+      "end": 73,
+      "file": "company-profiles.md",
+      "line": 4,
+      "start": 2
+     },
+     "text": "来源:2026-08-24 anysearch 检索的公开面经与攻略(掘金/牛客/知乎/超级简历等),可信度标注;不搬运面经原题(个人经历)。"
+    }
+   ],
+   [
+    "expiry.basis",
+    {
+     "cite": {
+      "end": 73,
+      "file": "company-profiles.md",
+      "line": 4,
+      "start": 2
+     },
+     "text": "来源:2026-08-24 anysearch 检索的公开面经与攻略(掘金/牛客/知乎/超级简历等),可信度标注;不搬运面经原题(个人经历)。"
+    }
+   ]
+  ],
+  "provenance-17": [
+   [
+    "provenance_statement",
+    {
+     "cite": {
+      "end": 47,
+      "file": "entrance.md",
+      "line": 24,
+      "start": 3
+     },
+     "text": "JD 解析要点(参考 Job-Description-Parser 方法,该库 MIT)"
+    }
+   ],
+   [
+    "expiry.basis",
+    {
+     "cite": {
+      "end": 47,
+      "file": "entrance.md",
+      "line": 24,
+      "start": 3
+     },
+     "text": "JD 解析要点(参考 Job-Description-Parser 方法,该库 MIT)"
+    }
+   ]
+  ]
+ },
+ "purpose": "atoms-interview.jsonl 的共用块仓库：判分规则 / 许可声明 / 来源说明 / 部分归属 / 追问标签各只在这里存一份，原子文件每条只留自己真正不同的字段加一个指向这里的指针。",
+ "ref_key_to_block": {
+  "anchor_scope_ref": "anchor_scope_blocks",
+  "license_ref": "license_blocks",
+  "marker_ref": "marker_blocks",
+  "null_reason_ref": "null_reason_blocks",
+  "part_ref": "part_blocks",
+  "provenance_ref": "provenance_blocks",
+  "rules_ref": "rule_blocks"
+ },
+ "rule_blocks": {
+  "rules-01": [
+   [
+    "expiry.void_when",
+    [
+     {
+      "cite": {
+       "end": 123,
+       "file": "real-interviews/index.md",
+       "line": 16,
+       "start": 5
+      },
+      "rule_verbatim": "一手才当事实**。`source_type=first_hand`（候选人自己复盘）可以直接引用来判分；`aggregation`（汇总/答题解析）和 `reference`（题库/资料）只当题型线索，不能当\"面试官真的这么问\"的证据。"
+     },
+     {
+      "cite": {
+       "end": 58,
+       "file": "real-interviews/index.md",
+       "line": 18,
+       "start": 5
+      },
+      "rule_verbatim": "旧素材照实标**。2025 年的条目就写 2025，不包装成 2026。八股过时本身就是要提醒用户的风险。"
+     },
+     {
+      "cite": {
+       "end": 77,
+       "file": "real-interviews/new-points-2026.md",
+       "line": 9,
+       "start": 57
+      },
+      "rule_verbatim": "别把 reference 讲成高频真题。"
+     }
+    ]
+   ],
+   [
+    "expiry.may_not_be_cited_as",
+    "某厂真题 / 面试官真这么问"
+   ],
+   [
+    "expiry.may_not_be_cited_as_reason",
+    {
+     "cite": {
+      "end": 123,
+      "file": "real-interviews/index.md",
+      "line": 16,
+      "start": 5
+     },
+     "text": "一手才当事实**。`source_type=first_hand`（候选人自己复盘）可以直接引用来判分；`aggregation`（汇总/答题解析）和 `reference`（题库/资料）只当题型线索，不能当\"面试官真的这么问\"的证据。"
+    }
+   ],
+   [
+    "expiry.bank_processed_at",
+    "2026-08-24"
+   ],
+   [
+    "source.source_type_rule",
+    {
+     "cite": {
+      "end": 77,
+      "file": "real-interviews/new-points-2026.md",
+      "line": 9,
+      "start": 57
+     },
+     "rule_verbatim": "别把 reference 讲成高频真题。"
+    }
+   ]
+  ],
+  "rules-02": [
+   [
+    "expiry.void_when",
+    [
+     {
+      "cite": {
+       "end": 123,
+       "file": "real-interviews/index.md",
+       "line": 16,
+       "start": 5
+      },
+      "rule_verbatim": "一手才当事实**。`source_type=first_hand`（候选人自己复盘）可以直接引用来判分；`aggregation`（汇总/答题解析）和 `reference`（题库/资料）只当题型线索，不能当\"面试官真的这么问\"的证据。"
+     },
+     {
+      "cite": {
+       "end": 58,
+       "file": "real-interviews/index.md",
+       "line": 18,
+       "start": 5
+      },
+      "rule_verbatim": "旧素材照实标**。2025 年的条目就写 2025，不包装成 2026。八股过时本身就是要提醒用户的风险。"
+     },
+     {
+      "cite": {
+       "end": 77,
+       "file": "real-interviews/new-points-2026.md",
+       "line": 9,
+       "start": 57
+      },
+      "rule_verbatim": "别把 reference 讲成高频真题。"
+     }
+    ]
+   ],
+   [
+    "expiry.may_not_be_cited_as",
+    "某厂真题 / 面试官真这么问 / 素材池原题"
+   ],
+   [
+    "expiry.may_not_be_cited_as_reason",
+    {
+     "cite": {
+      "end": 123,
+      "file": "real-interviews/index.md",
+      "line": 16,
+      "start": 5
+     },
+     "text": "一手才当事实**。`source_type=first_hand`（候选人自己复盘）可以直接引用来判分；`aggregation`（汇总/答题解析）和 `reference`（题库/资料）只当题型线索，不能当\"面试官真的这么问\"的证据。"
+    }
+   ],
+   [
+    "expiry.bank_processed_at",
+    "2026-08-24"
+   ],
+   [
+    "source.source_type_rule",
+    {
+     "cite": {
+      "end": 77,
+      "file": "real-interviews/new-points-2026.md",
+      "line": 9,
+      "start": 57
+     },
+     "rule_verbatim": "别把 reference 讲成高频真题。"
+    }
+   ]
+  ],
+  "rules-03": [
+   [
+    "expiry.void_when",
+    [
+     {
+      "cite": {
+       "end": 145,
+       "file": "real-interviews/index.md",
+       "line": 31,
+       "start": 2
+      },
+      "rule_verbatim": "刷新做法：重新拉取上游 → 比对 `data/interviews.json` 的 `generated_at` → 只增量更新变化的链与考点，保留各自出处日期。运行时的实时检索（`lj-tech-radar` / anysearch）负责补\"这一周的新题\"，本层负责稳定的结构化底盘。"
+     },
+     {
+      "cite": {
+       "end": 123,
+       "file": "real-interviews/index.md",
+       "line": 16,
+       "start": 5
+      },
+      "rule_verbatim": "一手才当事实**。`source_type=first_hand`（候选人自己复盘）可以直接引用来判分；`aggregation`（汇总/答题解析）和 `reference`（题库/资料）只当题型线索，不能当\"面试官真的这么问\"的证据。"
+     },
+     {
+      "cite": {
+       "end": 58,
+       "file": "real-interviews/index.md",
+       "line": 18,
+       "start": 5
+      },
+      "rule_verbatim": "旧素材照实标**。2025 年的条目就写 2025，不包装成 2026。八股过时本身就是要提醒用户的风险。"
+     },
+     {
+      "cite": {
+       "end": 77,
+       "file": "real-interviews/index.md",
+       "line": 17,
+       "start": 5
+      },
+      "rule_verbatim": "带出处说话**。引用某条真实考法时，附 URL 与日期，格式 `出处｜日期｜source_type`，留给用户自己去核对，比教练转述更有说服力。"
+     }
+    ]
+   ],
+   [
+    "expiry.has_revisitable_url",
+    true
+   ],
+   [
+    "expiry.no_url_rule",
+    null
+   ],
+   [
+    "expiry.source_type_rule",
+    {
+     "cite": {
+      "end": 188,
+      "file": "real-interviews/followup-chains.md",
+      "line": 15,
+      "start": 2
+     },
+     "rule_verbatim": "`source_type`：interviews.json 显式标注的直接沿用；未标注的按该仓库《最新AI-Agent面经索引》口径回填——一手复盘=`first_hand`，\"总结/汇总/答题解析\"型=`aggregation`，题库与 GitHub 资料=`reference`。带 `aggregation`/`reference` 出处的链只当题型线索，不当事实。"
+    }
+   ]
+  ],
+  "rules-04": [
+   [
+    "expiry.void_when",
+    [
+     {
+      "cite": {
+       "end": 145,
+       "file": "real-interviews/index.md",
+       "line": 31,
+       "start": 2
+      },
+      "rule_verbatim": "刷新做法：重新拉取上游 → 比对 `data/interviews.json` 的 `generated_at` → 只增量更新变化的链与考点，保留各自出处日期。运行时的实时检索（`lj-tech-radar` / anysearch）负责补\"这一周的新题\"，本层负责稳定的结构化底盘。"
+     },
+     {
+      "cite": {
+       "end": 123,
+       "file": "real-interviews/index.md",
+       "line": 16,
+       "start": 5
+      },
+      "rule_verbatim": "一手才当事实**。`source_type=first_hand`（候选人自己复盘）可以直接引用来判分；`aggregation`（汇总/答题解析）和 `reference`（题库/资料）只当题型线索，不能当\"面试官真的这么问\"的证据。"
+     },
+     {
+      "cite": {
+       "end": 58,
+       "file": "real-interviews/index.md",
+       "line": 18,
+       "start": 5
+      },
+      "rule_verbatim": "旧素材照实标**。2025 年的条目就写 2025，不包装成 2026。八股过时本身就是要提醒用户的风险。"
+     }
+    ]
+   ],
+   [
+    "expiry.has_revisitable_url",
+    true
+   ],
+   [
+    "expiry.no_url_rule",
+    null
+   ],
+   [
+    "expiry.source_type_rule",
+    {
+     "cite": {
+      "end": 96,
+      "file": "real-interviews/new-points-2026.md",
+      "line": 8,
+      "start": 5
+     },
+     "rule_verbatim": "`source_type`：`first_hand`=单轮一手面经 / `aggregation`=多轮汇总（只用于发现趋势）/ `reference`=工程资料（不代表面试在问）。"
+    }
+   ]
+  ],
+  "rules-05": [
+   [
+    "expiry.void_when",
+    [
+     {
+      "cite": {
+       "end": 145,
+       "file": "real-interviews/index.md",
+       "line": 31,
+       "start": 2
+      },
+      "rule_verbatim": "刷新做法：重新拉取上游 → 比对 `data/interviews.json` 的 `generated_at` → 只增量更新变化的链与考点，保留各自出处日期。运行时的实时检索（`lj-tech-radar` / anysearch）负责补\"这一周的新题\"，本层负责稳定的结构化底盘。"
+     },
+     {
+      "cite": {
+       "end": 123,
+       "file": "real-interviews/index.md",
+       "line": 16,
+       "start": 5
+      },
+      "rule_verbatim": "一手才当事实**。`source_type=first_hand`（候选人自己复盘）可以直接引用来判分；`aggregation`（汇总/答题解析）和 `reference`（题库/资料）只当题型线索，不能当\"面试官真的这么问\"的证据。"
+     },
+     {
+      "cite": {
+       "end": 58,
+       "file": "real-interviews/index.md",
+       "line": 18,
+       "start": 5
+      },
+      "rule_verbatim": "旧素材照实标**。2025 年的条目就写 2025，不包装成 2026。八股过时本身就是要提醒用户的风险。"
+     }
+    ]
+   ],
+   [
+    "expiry.has_revisitable_url",
+    false
+   ],
+   [
+    "expiry.no_url_rule",
+    {
+     "cite": {
+      "end": 42,
+      "file": "real-interviews/index.md",
+      "line": 25,
+      "start": 4
+     },
+     "rule_verbatim": "小红书系条目上游刻意不留 URL**（直链易失效），因此不单独支撑任何结论。"
+    }
+   ],
+   [
+    "expiry.source_type_rule",
+    {
+     "cite": {
+      "end": 123,
+      "file": "real-interviews/index.md",
+      "line": 16,
+      "start": 5
+     },
+     "rule_verbatim": "一手才当事实**。`source_type=first_hand`（候选人自己复盘）可以直接引用来判分；`aggregation`（汇总/答题解析）和 `reference`（题库/资料）只当题型线索，不能当\"面试官真的这么问\"的证据。"
+    }
+   ]
+  ],
+  "rules-06": [
+   [
+    "expiry.void_when",
+    [
+     {
+      "cite": {
+       "end": 145,
+       "file": "real-interviews/index.md",
+       "line": 31,
+       "start": 2
+      },
+      "rule_verbatim": "刷新做法：重新拉取上游 → 比对 `data/interviews.json` 的 `generated_at` → 只增量更新变化的链与考点，保留各自出处日期。运行时的实时检索（`lj-tech-radar` / anysearch）负责补\"这一周的新题\"，本层负责稳定的结构化底盘。"
+     },
+     {
+      "cite": {
+       "end": 123,
+       "file": "real-interviews/index.md",
+       "line": 16,
+       "start": 5
+      },
+      "rule_verbatim": "一手才当事实**。`source_type=first_hand`（候选人自己复盘）可以直接引用来判分；`aggregation`（汇总/答题解析）和 `reference`（题库/资料）只当题型线索，不能当\"面试官真的这么问\"的证据。"
+     },
+     {
+      "cite": {
+       "end": 58,
+       "file": "real-interviews/index.md",
+       "line": 18,
+       "start": 5
+      },
+      "rule_verbatim": "旧素材照实标**。2025 年的条目就写 2025，不包装成 2026。八股过时本身就是要提醒用户的风险。"
+     }
+    ]
+   ],
+   [
+    "expiry.has_revisitable_url",
+    true
+   ],
+   [
+    "expiry.no_url_rule",
+    null
+   ],
+   [
+    "expiry.source_type_rule",
+    {
+     "cite": {
+      "end": 123,
+      "file": "real-interviews/index.md",
+      "line": 16,
+      "start": 5
+     },
+     "rule_verbatim": "一手才当事实**。`source_type=first_hand`（候选人自己复盘）可以直接引用来判分；`aggregation`（汇总/答题解析）和 `reference`（题库/资料）只当题型线索，不能当\"面试官真的这么问\"的证据。"
+    }
+   ]
+  ],
+  "rules-07": [
+   [
+    "expiry.void_when",
+    [
+     {
+      "cite": {
+       "end": 145,
+       "file": "real-interviews/index.md",
+       "line": 31,
+       "start": 2
+      },
+      "rule_verbatim": "刷新做法：重新拉取上游 → 比对 `data/interviews.json` 的 `generated_at` → 只增量更新变化的链与考点，保留各自出处日期。运行时的实时检索（`lj-tech-radar` / anysearch）负责补\"这一周的新题\"，本层负责稳定的结构化底盘。"
+     },
+     {
+      "cite": {
+       "end": 68,
+       "file": "real-interviews/index.md",
+       "line": 23,
+       "start": 5
+      },
+      "rule_verbatim": "中小\"档（100–1000 人）没有公司级实录**。七档素材全落在大厂或小微。中小档只能用通用画像，不要拿大厂实录当中小考法。"
+     },
+     {
+      "cite": {
+       "end": 28,
+       "file": "real-interviews/index.md",
+       "line": 24,
+       "start": 4
+      },
+      "rule_verbatim": "初创公司无一手中途实录**，只有题库与岗位要求。"
+     },
+     {
+      "cite": {
+       "end": 58,
+       "file": "real-interviews/index.md",
+       "line": 18,
+       "start": 5
+      },
+      "rule_verbatim": "旧素材照实标**。2025 年的条目就写 2025，不包装成 2026。八股过时本身就是要提醒用户的风险。"
+     }
+    ]
+   ],
+   [
+    "expiry.has_revisitable_url",
+    true
+   ],
+   [
+    "expiry.source_type_rule",
+    {
+     "cite": {
+      "end": 123,
+      "file": "real-interviews/index.md",
+      "line": 16,
+      "start": 5
+     },
+     "rule_verbatim": "一手才当事实**。`source_type=first_hand`（候选人自己复盘）可以直接引用来判分；`aggregation`（汇总/答题解析）和 `reference`（题库/资料）只当题型线索，不能当\"面试官真的这么问\"的证据。"
+    }
+   ]
+  ],
+  "rules-08": [
+   [
+    "expiry.void_when",
+    [
+     {
+      "cite": {
+       "end": 145,
+       "file": "real-interviews/index.md",
+       "line": 31,
+       "start": 2
+      },
+      "rule_verbatim": "刷新做法：重新拉取上游 → 比对 `data/interviews.json` 的 `generated_at` → 只增量更新变化的链与考点，保留各自出处日期。运行时的实时检索（`lj-tech-radar` / anysearch）负责补\"这一周的新题\"，本层负责稳定的结构化底盘。"
+     },
+     {
+      "cite": {
+       "end": 68,
+       "file": "real-interviews/index.md",
+       "line": 23,
+       "start": 5
+      },
+      "rule_verbatim": "中小\"档（100–1000 人）没有公司级实录**。七档素材全落在大厂或小微。中小档只能用通用画像，不要拿大厂实录当中小考法。"
+     },
+     {
+      "cite": {
+       "end": 28,
+       "file": "real-interviews/index.md",
+       "line": 24,
+       "start": 4
+      },
+      "rule_verbatim": "初创公司无一手中途实录**，只有题库与岗位要求。"
+     },
+     {
+      "cite": {
+       "end": 58,
+       "file": "real-interviews/index.md",
+       "line": 18,
+       "start": 5
+      },
+      "rule_verbatim": "旧素材照实标**。2025 年的条目就写 2025，不包装成 2026。八股过时本身就是要提醒用户的风险。"
+     }
+    ]
+   ],
+   [
+    "expiry.has_revisitable_url",
+    false
+   ],
+   [
+    "expiry.source_type_rule",
+    {
+     "cite": {
+      "end": 123,
+      "file": "real-interviews/index.md",
+      "line": 16,
+      "start": 5
+     },
+     "rule_verbatim": "一手才当事实**。`source_type=first_hand`（候选人自己复盘）可以直接引用来判分；`aggregation`（汇总/答题解析）和 `reference`（题库/资料）只当题型线索，不能当\"面试官真的这么问\"的证据。"
+    }
+   ]
+  ],
+  "rules-09": [
+   [
+    "expiry.void_when",
+    [
+     {
+      "cite": {
+       "end": 145,
+       "file": "real-interviews/index.md",
+       "line": 31,
+       "start": 2
+      },
+      "rule_verbatim": "刷新做法：重新拉取上游 → 比对 `data/interviews.json` 的 `generated_at` → 只增量更新变化的链与考点，保留各自出处日期。运行时的实时检索（`lj-tech-radar` / anysearch）负责补\"这一周的新题\"，本层负责稳定的结构化底盘。"
+     },
+     {
+      "cite": {
+       "end": 123,
+       "file": "real-interviews/index.md",
+       "line": 16,
+       "start": 5
+      },
+      "rule_verbatim": "一手才当事实**。`source_type=first_hand`（候选人自己复盘）可以直接引用来判分；`aggregation`（汇总/答题解析）和 `reference`（题库/资料）只当题型线索，不能当\"面试官真的这么问\"的证据。"
+     },
+     {
+      "cite": {
+       "end": 49,
+       "file": "real-interviews/company-profiles-real.md",
+       "line": 78,
+       "start": 0
+      },
+      "text": "> 只收多家来源共同支持的观察；单家孤例（如\"阿里 Agent 概念筛掉 80% 候选人\"）不列。"
+     }
+    ]
+   ],
+   [
+    "expiry.has_revisitable_url",
+    false
+   ],
+   [
+    "source.source_type_rule",
+    {
+     "cite": {
+      "end": 49,
+      "file": "real-interviews/company-profiles-real.md",
+      "line": 78,
+      "start": 0
+     },
+     "text": "> 只收多家来源共同支持的观察；单家孤例（如\"阿里 Agent 概念筛掉 80% 候选人\"）不列。"
+    }
+   ]
+  ],
+  "rules-10": [
+   [
+    "expiry.void_when",
+    [
+     {
+      "cite": {
+       "end": 123,
+       "file": "real-interviews/index.md",
+       "line": 16,
+       "start": 5
+      },
+      "rule_verbatim": "一手才当事实**。`source_type=first_hand`（候选人自己复盘）可以直接引用来判分；`aggregation`（汇总/答题解析）和 `reference`（题库/资料）只当题型线索，不能当\"面试官真的这么问\"的证据。"
+     },
+     {
+      "cite": {
+       "end": 58,
+       "file": "real-interviews/index.md",
+       "line": 18,
+       "start": 5
+      },
+      "rule_verbatim": "旧素材照实标**。2025 年的条目就写 2025，不包装成 2026。八股过时本身就是要提醒用户的风险。"
+     },
+     {
+      "cite": {
+       "end": 77,
+       "file": "real-interviews/new-points-2026.md",
+       "line": 9,
+       "start": 57
+      },
+      "rule_verbatim": "别把 reference 讲成高频真题。"
+     }
+    ]
+   ],
+   [
+    "expiry.may_not_be_cited_as",
+    "某厂真题 / 面试官真这么问 / 素材池原题"
+   ],
+   [
+    "expiry.may_not_be_cited_as_reason",
+    {
+     "cite": {
+      "end": 123,
+      "file": "real-interviews/index.md",
+      "line": 16,
+      "start": 5
+     },
+     "text": "一手才当事实**。`source_type=first_hand`（候选人自己复盘）可以直接引用来判分；`aggregation`（汇总/答题解析）和 `reference`（题库/资料）只当题型线索，不能当\"面试官真的这么问\"的证据。"
+    }
+   ],
+   [
+    "expiry.bank_processed_at",
+    "2026-10-07"
+   ],
+   [
+    "source.source_type_rule",
+    {
+     "cite": {
+      "end": 77,
+      "file": "real-interviews/new-points-2026.md",
+      "line": 9,
+      "start": 57
+     },
+     "rule_verbatim": "别把 reference 讲成高频真题。"
+    }
+   ]
+  ]
+ }
+}

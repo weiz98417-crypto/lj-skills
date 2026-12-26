@@ -1,0 +1,59 @@
+{
+  "schema": "prose-rules-1",
+  "scope": {
+    "include": [
+      "*/SKILL.md",
+      "*/references/*.md"
+    ],
+    "exclude": [
+      "*/references/workflow-ai-samples.md",
+      "*/references/cases-official-samples.md",
+      "*/references/scenario-library.md",
+      "*/references/real-interviews/**",
+      "*/references/role-tracks/**",
+      "*/references/user-knowledge-base/**"
+    ]
+  },
+  "rules": [
+    {
+      "id": "self-praise-paren",
+      "kind": "literal",
+      "why": "括号替读者提前下了评价（最好/最快/最危险），读者本来就该自己判断；承载真实信息的括号——参数、口径限定、示例值——不在这条清单里。小标题里的估时也归这条：耗时收到排期一行，别钉在标题上，改版就烂。",
+      "terms": [
+        "（一句话）",
+        "（原文档这里最危险）",
+        "（最先做，省人最多）",
+        "（半天，收益高于上面全部内容）",
+        "（终端AI编程最强）",
+        "（效果最好）",
+        "（个人，立即见效）",
+        "最简单（30分钟）"
+      ]
+    },
+    {
+      "id": "third-person-address",
+      "kind": "literal",
+      "why": "文档是发给正在干这件事的人看的，正文不能掉头向第三方描述他（「发给学员之前先确认」「学员会学不会」），也不许把该技能执行者做的采集活派回给读者。教育、培训行业内容里作为对象出现的「学员答疑」「学员完课率」不在这条清单里——它只列被点名纠正过的说法。",
+      "terms": [
+        "发给学员之前",
+        "把这份方案发给学员",
+        "学员会学不会",
+        "让学员自己",
+        "请你去采集",
+        "你要自己去抓",
+        "你去问用户要"
+      ]
+    },
+    {
+      "id": "coined-jargon",
+      "kind": "literal",
+      "why": "行业里已有既定称呼的，不要另造一个词包装（数据治理说「催办/催报/催补录」，不说「催收数据」——后者默认含义是债务催收）。已有出处的术语保留，但要在首次出现处解释清楚；这条只拦自造词。",
+      "terms": [
+        "催收数据",
+        "赋能抓手",
+        "抓手化",
+        "一拳定位"
+      ]
+    }
+  ]
+}
