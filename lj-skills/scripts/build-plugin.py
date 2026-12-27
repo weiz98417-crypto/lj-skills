@@ -38,7 +38,7 @@ EXCLUDE_DIRS = {"__pycache__", ".claude-plugin", ".git", ".DS_Store"}
 EXCLUDE_NAMES = {"PLAN-v2-upgrade.md", ".DS_Store"}
 EXCLUDE_SUFFIX = (".bak", ".tmp", ".pyc")
 PLUGIN_NAME = "lj-skills"
-VERSION_FALLBACK = "2.14.0"
+VERSION_FALLBACK = "2.14.3"
 
 HOOKS = {
     "qoder": {
@@ -109,13 +109,17 @@ def hooks_json(runtime, platform):
     cfg = HOOKS[runtime]
     pre = dict(gate_command(runtime, platform, cfg["root_var"]))
     post = dict(gate_command(runtime, platform, cfg["root_var"]))
+    sess = dict(gate_command(runtime, platform, cfg["root_var"]))
     pre.update(name="lj-gate-state-write", timeout=10,
                args=pre["args"] + ["prewrite"])
     post.update(name="lj-gate-search-count", timeout=10,
                 args=post["args"] + ["count"])
+    sess.update(name="lj-gate-session-check", timeout=5,
+                args=sess["args"] + ["session-check"])
     return {
-        "description": "lj-skills 机械门禁：写 state/账本/编号文档前做结构校验（不合法直接拦下并点名缺什么）+ 检索计数",
+        "description": "lj-skills 机械门禁：写 state/账本/编号文档前做结构校验（不合法直接拦下并点名缺什么）+ 检索计数 + 会话启动只读提醒",
         "hooks": {
+            "SessionStart": [{"hooks": [sess]}],
             "PreToolUse": [{"matcher": "Write|Edit", "hooks": [pre]}],
             "PostToolUse": [{"matcher": "WebSearch|WebFetch|Skill", "hooks": [post]}],
         },

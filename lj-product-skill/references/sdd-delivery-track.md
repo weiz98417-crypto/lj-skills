@@ -32,3 +32,13 @@
 - **主目录不留 `v0.1/v0.2` 副本**：小改直接原地编辑靠 Git 留史；大改版运行 `python scripts/product_cli.py promote <文档> --snapshot`，自动把旧版快照移进 `docs/archive/`。
 - **OpenSpec 变更闭环**：任务勾选完成后运行 `python scripts/product_cli.py archive <slug> <目录>`，自动把 delta spec 合并进权威 `openspec/specs/` 并归档变更目录，避免长期堆积。
 - **体积守卫**：单份活文档建议控制在 500 行以内；超过后按概述、接口、状态机与评测集拆文件。
+
+## 运行时经验演进与技术栈鲜活度
+
+- **经验库与源码物理隔离**：踩坑经验写入 `~/.lj-skills/lessons/lj-product-skill.jsonl`（由 `LJ_LESSONS_DIR` 覆写），绝不直接改写 `SKILL.md`。单项目记录默认 `candidate`，跨 2 个不同项目复现或人工 `activate` 后转为 `active`。
+- **预算注入与 TTL 退场**：`init` / `compile-spec` 仅按标签检索最多 5 条 `active` 经验（总长不超过 600 字符）；长期未命中的超期规则通过 `lessons prune` 自动标记 `retired`。
+- **环外门禁晋升**：`python scripts/product_cli.py lessons promote <id>` 把规则写入 `references/learned-guardrails.md` 并串联 `audit.py --quick`，任一项失败立即回滚。
+- **动态技术栈鲜活度**：AI/混合项目 `init` / `compile-spec` / `verify` 会读取 `~/.lj-skills/stack-snapshot.json`（超过 14 天或缺失时给出过期提醒并提示运行 `stack_sync.py refresh`）。
+- **常用命令**：
+  - `python scripts/product_cli.py verify <目录> --strict --record-lessons`
+  - `python scripts/product_cli.py lessons record|query|list|activate|prune|promote`

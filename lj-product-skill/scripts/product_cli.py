@@ -26,6 +26,23 @@ import shutil
 import sys
 import time
 from collections import deque
+from datetime import datetime, timezone
+
+_SUITE_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+_SUITE_SCRIPTS = os.path.join(_SUITE_ROOT, "lj-skills", "scripts")
+if os.path.isdir(_SUITE_SCRIPTS) and _SUITE_SCRIPTS not in sys.path:
+    sys.path.insert(0, _SUITE_SCRIPTS)
+try:
+    import lessons_store as LS
+except Exception:
+    LS = None
+
+SKILL_NAME = "lj-product-skill"
+STACK_TTL_DAYS = 14
+_ACC_GIVEN_RE = re.compile(r"\bgiven\b", re.I)
+_ACC_WHEN_RE = re.compile(r"\bwhen\b", re.I)
+_ACC_THEN_RE = re.compile(r"\bthen\b", re.I)
+_OPENSPEC_SCENARIO_RE = re.compile(r"^#{3,4}\s*Scenario\s*:", re.I | re.M)
 
 BACKBONE_EDGES = {
     "00": ["01", "02", "03"],
@@ -190,6 +207,142 @@ def compute_impact(doc_id, docs):
                                  "depth": depth + 1, "status": "缺失",
                                  "via": cur})
     return affected
+
+
+def _default_stack_snapshot_path():
+    explicit = (os.environ.get("LJ_STACK_SNAPSHOT") or "").strip()
+    if explicit:
+        return explicit
+    return os.path.join(os.path.expanduser("~"), ".lj-skills", "stack-snapshot.json")
+
+
+def _load_stack_freshness(ttl_days=STACK_TTL_DAYS):
+    """只读读取动态技术栈快照，返回鲜活度与最多 5 条活跃槽位摘要。"""
+    sp = _default_stack_snapshot_path()
+    info = {
+        "path": sp,
+        "exists": False,
+        "stale": True,
+        "age_days": None,
+        "updated_at": "",
+        "fresh_count": 0,
+        "highlights": [],
+    }
+    if not os.path.isfile(sp):
+        return info
+    try:
+        doc = json.load(io.open(sp, encoding="utf-8", errors="replace"))
+    except Exception:
+        return info
+    if not isinstance(doc, dict):
+        return info
+    info["exists"] = True
+    entries = doc.get("entries") if isinstance(doc.get("entries"), dict) else {}
+    dates = [
+        str(v.get("retrieved_at") or "")[:10]
+        for v in entries.values()
+        if isinstance(v, dict) and v.get("retrieved_at")
+    ]
+    stamp = str(doc.get("updated_at") or "")[:10] or (max(dates) if dates else "")
+    info["updated_at"] = stamp
+    today = datetime.now(timezone.utc).date()
+    if len(stamp) == 10:
+        try:
+            dt = datetime.strptime(stamp, "%Y-%m-%d").date()
+            age = max(0, (today - dt).days)
+            info["age_days"] = age
+            info["stale"] = age > ttl_days
+        except ValueError:
+            info["stale"] = True
+    highlights = []
+    fresh_n = 0
+    for key in sorted(entries):
+        item = entries[key]
+        if not isinstance(item, dict):
+            continue
+        rdate = str(item.get("retrieved_at") or "")[:10]
+        is_fresh = False
+        if len(rdate) == 10:
+            try:
+                is_fresh = (today - datetime.strptime(rdate, "%Y-%m-%d").date()).days <= ttl_days
+            except ValueError:
+                is_fresh = False
+        if is_fresh:
+            fresh_n += 1
+        if is_fresh and len(highlights) < 5:
+            ver = item.get("latest_version") or item.get("version") or item.get("status") or ""
+            label = f"`{key}` ({ver}, {rdate})" if ver else f"`{key}` ({rdate})"
+            highlights.append(label)
+    info["fresh_count"] = fresh_n
+    info["highlights"] = highlights
+    return info
+
+
+def _render_stack_section(snap):
+    if snap["exists"] and not snap["stale"]:
+        lines = [
+            "## 技术栈基线快照",
+            "",
+            f"- 快照日期：{snap['updated_at']}（距今 {snap['age_days']} 天，新鲜项 {snap['fresh_count']} 条）",
+        ]
+        if snap["highlights"]:
+            lines.append("- 已核验样本：" + "、".join(snap["highlights"]))
+        return "\n".join(lines) + "\n\n"
+    return (
+        "## 技术栈基线快照\n\n"
+        "- ⚠ 当前技术栈快照缺失或超过 14 天，定型前请先执行 `python lj-tech-radar/scripts/stack_sync.py refresh`。\n\n"
+    )
+
+
+def _emit_active_lessons(scopes, top_k=5, max_chars=600):
+    if LS is None:
+        return []
+    try:
+        hits = LS.query(SKILL_NAME, scopes=scopes, top_k=top_k, max_chars=max_chars, bump_hits=True)
+    except Exception:
+        return []
+    if hits:
+        _emit(f"参考历史避坑经验（{len(hits)} 条，预算 <= {max_chars} 字）：")
+        for h in hits:
+            _emit("  " + LS.format_lesson_line(h))
+    return hits
+
+
+def _record_lessons_from_verify(project_dir, errs, warns):
+    if LS is None:
+        return {"recorded": 0, "auto_active": 0}
+    proj_name = os.path.basename(os.path.abspath(project_dir)) or os.path.abspath(project_dir)
+    categories = [
+        ("ADR 断链", "openspec", "规格或设计引用了不存在的 ADR 编号", "引用 ADR 前先在 docs/adr/ 落盘对应编号文件。"),
+        ("版本副本", "general", "主工作树堆积多份 v0.x 副本", "原地更新现行文档，旧版快照用 promote --snapshot 移入 docs/archive/。"),
+        ("体积超限", "general", "单份活文档超过 500 行", "超过 500 行时按概述、接口与状态机拆文件，保持检索信噪比。"),
+        ("未归档", "openspec", "已完成变更长期滞留 openspec/changes/", "tasks.md 全部勾选后立即执行 product_cli.py archive 合并归档。"),
+        ("eval_contract.jsonl", "ai-agent", "AI 评测契约缺失、条数不足或残留占位词", "AI 产品交付前必补至少 6 条多类别真实 eval_contract.jsonl 用例。"),
+        ("EARS 约束不足", "openspec", "规格缺少 EARS SHALL/MUST 句式", "每份 Spec 至少写清正常、边界降级和高危人工门三处 SHALL/MUST。"),
+        ("缺可验证验收场景", "openspec", "规格缺少验收场景", "每个关键需求附 Given/When/Then（大小写不敏感）可验证场景。"),
+    ]
+    all_msgs = list(errs) + list(warns)
+    recorded = 0
+    auto_active = 0
+    seen = set()
+    for token, scope, trigger, guardrail in categories:
+        matched = [m for m in all_msgs if token in m]
+        if not matched or token in seen:
+            continue
+        seen.add(token)
+        res = LS.record(
+            SKILL_NAME,
+            scope=scope,
+            trigger=trigger,
+            symptom=matched[0][:160],
+            guardrail=guardrail,
+            source_project=proj_name,
+            evidence=f"verify({len(matched)} hit)",
+        )
+        recorded += 1
+        if res.get("promoted_to_active"):
+            auto_active += 1
+    return {"recorded": recorded, "auto_active": auto_active}
 
 
 def _render_prototype_html(feature_name, slug):
@@ -413,9 +566,11 @@ def cmd_init(project_dir, mode="delivery", track="fast", product_type="ai-agent"
     if product_type in ("ai-agent", "hybrid"):
         econ_path = os.path.join(proj, "AI_ECONOMICS_AND_GATES.md")
         if not os.path.isfile(econ_path):
+            snap = _load_stack_freshness()
             _write(econ_path, (
                 f"# {prod_name} · AI 成本、延迟预算与门禁\n\n"
-                "| 指标 | 目标红线 | 测量口径 | 降级策略 |\n"
+                + _render_stack_section(snap)
+                + "| 指标 | 目标红线 | 测量口径 | 降级策略 |\n"
                 "|---|---|---|---|\n"
                 "| 单任务 Token 成本 | 待补充 | 按输入/输出与缓存命中折算 | 超预算切快模型 |\n"
                 "| 端到端 P95 延迟 | 待补充 | 含工具调用与检索耗时 | 超时退回草稿或重试 |\n"
@@ -440,6 +595,7 @@ def cmd_init(project_dir, mode="delivery", track="fast", product_type="ai-agent"
             created.append("eval_contract.jsonl")
 
     _emit(f"✔ 已初始化：{proj}（mode={mode}, track={track}, type={product_type}，新建 {len(created)} 项）")
+    _emit_active_lessons([product_type, "general"])
     return 0
 
 
@@ -469,9 +625,17 @@ def cmd_compile_spec(project_dir, feature, explicit_slug="", fmt="openspec", pro
             "## Non-goals\n\n- 待补充\n\n"
             "## Impact\n\n- 数据模型 / 接口 / UI / Eval 影响面：待补充\n"
         ))
+        snap = _load_stack_freshness()
+        snap_line = (
+            f"- 技术栈快照：{snap['updated_at']}（新鲜 {snap['fresh_count']} 条）"
+            if snap["exists"] and not snap["stale"]
+            else "- 技术栈快照：⚠ 缺失或已超 14 天，定型前运行 `python lj-tech-radar/scripts/stack_sync.py refresh`"
+        )
         _write(os.path.join(cdir, "design.md"), (
             f"# Design: {feature}\n\n"
-            "## Context & Constraints\n\n- 关联决策：待补充\n\n"
+            "## Context & Constraints\n\n"
+            "- 关联决策：待补充\n"
+            f"{snap_line}\n\n"
             "## Architecture & Data Model\n\n- 待补充\n\n"
             "## Failure Modes & Fallback / HITL\n\n- 低置信度、超时、高危写操作处理：待补充\n"
         ))
@@ -528,6 +692,7 @@ def cmd_compile_spec(project_dir, feature, explicit_slug="", fmt="openspec", pro
     _emit(f"✔ 已编译 {fmt} 规格包（slug={slug}，共 {len(created)} 文件）：")
     for rel in created:
         _emit(f"  - {rel}")
+    _emit_active_lessons([fmt, "prototype" if prototype else "general", "general"])
     return 0
 
 
@@ -689,7 +854,7 @@ def cmd_check_refs(project_dir):
     return 0
 
 
-def verify_project(project_dir, max_lines=500):
+def verify_project(project_dir, max_lines=500, record_lessons=False, check_stack=True):
     """返回 (errors, warnings)。"""
     proj = os.path.abspath(project_dir)
     errors, warnings = [], []
@@ -752,9 +917,11 @@ def verify_project(project_dir, max_lines=500):
         ears_n = len(EARS_KW_RE.findall(txt))
         if ears_n < 3:
             errors.append(f"EARS 约束不足：{rel} 仅命中 {ears_n} 处 SHALL/MUST（至少需要 3 处）")
-        has_acc = ("Given" in txt and "When" in txt and "Then" in txt) or ("验收标准" in txt)
+        has_gwt = bool(_ACC_GIVEN_RE.search(txt) and _ACC_WHEN_RE.search(txt) and _ACC_THEN_RE.search(txt))
+        has_openspec_scn = bool(_OPENSPEC_SCENARIO_RE.search(txt) and _ACC_WHEN_RE.search(txt) and _ACC_THEN_RE.search(txt))
+        has_acc = has_gwt or has_openspec_scn or ("验收标准" in txt)
         if not has_acc:
-            errors.append(f"缺可验证验收场景：{rel} 未包含 Given/When/Then 或验收标准")
+            errors.append(f"缺可验证验收场景：{rel} 未包含 Given/When/Then、OpenSpec Scenario(WHEN/THEN) 或验收标准")
 
     # 3) AI 产品 Eval 门禁
     profile_path = os.path.join(proj, ".lj", "profile.json")
@@ -822,6 +989,18 @@ def verify_project(project_dir, max_lines=500):
                 if len(TASK_OPEN_RE.findall(t_txt)) == 0 and len(TASK_DONE_RE.findall(t_txt)) > 0:
                     warnings.append(f"openspec/changes/{name} 全部任务已勾选但未归档，可执行 `product_cli.py archive {name}`")
 
+    # 7) AI 项目动态技术栈快照鲜活度检查（只告警不硬阻断）
+    if check_stack and ptype in ("ai-agent", "hybrid"):
+        snap = _load_stack_freshness()
+        if not snap["exists"]:
+            warnings.append("技术栈快照缺失：建议运行 `python lj-tech-radar/scripts/stack_sync.py refresh`")
+        elif snap["stale"]:
+            warnings.append(f"技术栈快照已过期（{snap['updated_at']}，距今 {snap['age_days']} 天 > {STACK_TTL_DAYS} 天），"
+                            "建议运行 `python lj-tech-radar/scripts/stack_sync.py refresh`")
+
+    if record_lessons and (errors or warnings):
+        _record_lessons_from_verify(proj, errors, warnings)
+
     return errors, warnings
 
 
@@ -846,6 +1025,24 @@ def _selfcheck():
         checks.append((label, bool(cond)))
 
     tmp = __import__("tempfile").mkdtemp(prefix="lj_prod_cli_")
+    old_lessons_env = os.environ.get("LJ_LESSONS_DIR")
+    old_snap_env = os.environ.get("LJ_STACK_SNAPSHOT")
+    test_lessons_dir = os.path.join(tmp, "_lessons")
+    fresh_snap_path = os.path.join(tmp, "_fresh_stack.json")
+    stale_snap_path = os.path.join(tmp, "_stale_stack.json")
+    today_iso = datetime.now(timezone.utc).date().isoformat()
+    _write(fresh_snap_path, json.dumps({
+        "schema": "stack-snapshot-1",
+        "updated_at": today_iso,
+        "entries": {"dify": {"latest_version": "1.10.0", "retrieved_at": today_iso}},
+    }, ensure_ascii=False))
+    _write(stale_snap_path, json.dumps({
+        "schema": "stack-snapshot-1",
+        "updated_at": "2025-01-01",
+        "entries": {"dify": {"latest_version": "0.15.0", "retrieved_at": "2025-01-01"}},
+    }, ensure_ascii=False))
+    os.environ["LJ_LESSONS_DIR"] = test_lessons_dir
+    os.environ["LJ_STACK_SNAPSHOT"] = fresh_snap_path
     try:
         # 1. init 新版骨架
         cmd_init(tmp, mode="delivery", track="fast", product_type="ai-agent", name="测试产品")
@@ -912,7 +1109,62 @@ def _selfcheck():
         imp_ids = {x["id"] for x in compute_impact("00", docs)}
         ok("date-stripped doc ref extraction", docs["01"]["refs"] == ["00"])
         ok("backbone BFS impact graph", "01" in imp_ids and "05" in imp_ids and "18" in imp_ids)
+
+        # 10. 大写 GIVEN/WHEN/THEN 与原生 OpenSpec Scenario(WHEN/THEN) 均通过 verify
+        upper_proj = os.path.join(tmp, "upper_spec_proj")
+        _write(os.path.join(upper_proj, "openspec", "specs", "auth", "spec.md"), (
+            "# Spec: Auth\n\n"
+            "- WHEN token valid, THE SYSTEM SHALL allow access.\n"
+            "- WHEN token expired, THE SYSTEM MUST return 401.\n"
+            "- WHEN role missing, THE SYSTEM SHALL deny.\n\n"
+            "#### Scenario: OK\n"
+            "- **GIVEN** a valid token\n"
+            "- **WHEN** user requests profile\n"
+            "- **THEN** returns 200\n"
+        ))
+        _write(os.path.join(upper_proj, "openspec", "changes", "c1", "specs", "kb", "spec.md"), (
+            "# Spec Delta\n\n"
+            "### Requirement: 软删除\n"
+            "系统 SHALL 标记删除；原始正文 MUST 保留；索引 MUST 清理。\n\n"
+            "#### Scenario: 删除文档\n"
+            "- **WHEN** 用户删除文档\n"
+            "- **THEN** 文档从检索视图消失\n"
+        ))
+        e_up, w_up = verify_project(upper_proj, check_stack=False)
+        ok("verify accepts uppercase GIVEN/WHEN/THEN & native OpenSpec Scenario(WHEN/THEN)", not e_up and not w_up)
+
+        # 11. AI 项目写入技术栈快照摘要 & 过期快照告警
+        fresh_ai = os.path.join(tmp, "fresh_ai")
+        cmd_init(fresh_ai, mode="delivery", track="fast", product_type="ai-agent", name="鲜活AI")
+        fresh_econ = io.open(os.path.join(fresh_ai, "AI_ECONOMICS_AND_GATES.md"), encoding="utf-8").read()
+        ok("init writes fresh stack snapshot into AI_ECONOMICS_AND_GATES.md",
+           "技术栈基线快照" in fresh_econ and "dify" in fresh_econ)
+        os.environ["LJ_STACK_SNAPSHOT"] = stale_snap_path
+        _e_st, w_st = verify_project(clean, check_stack=True)
+        ok("verify warns on stale stack snapshot for ai-agent",
+           any("技术栈快照已过期" in w for w in w_st))
+        os.environ["LJ_STACK_SNAPSHOT"] = fresh_snap_path
+
+        # 12. 跨项目 verify --record-lessons 自动升格 active 并可查询
+        p1 = os.path.join(tmp, "proj_alpha")
+        p2 = os.path.join(tmp, "proj_beta")
+        _write(os.path.join(p1, "spec-a.md"), "引用 ADR-0099\n")
+        _write(os.path.join(p2, "spec-b.md"), "引用 ADR-0099\n")
+        verify_project(p1, record_lessons=True, check_stack=False)
+        cands = LS.list_lessons(SKILL_NAME, status="candidate") if LS else []
+        verify_project(p2, record_lessons=True, check_stack=False)
+        qhits = LS.query(SKILL_NAME, scopes=["openspec"], top_k=5, max_chars=600) if LS else []
+        ok("cross-project verify --record-lessons promotes candidate to active",
+           LS is not None and len(cands) == 1 and any("ADR" in h["guardrail"] for h in qhits))
     finally:
+        if old_lessons_env is None:
+            os.environ.pop("LJ_LESSONS_DIR", None)
+        else:
+            os.environ["LJ_LESSONS_DIR"] = old_lessons_env
+        if old_snap_env is None:
+            os.environ.pop("LJ_STACK_SNAPSHOT", None)
+        else:
+            os.environ["LJ_STACK_SNAPSHOT"] = old_snap_env
         shutil.rmtree(tmp, ignore_errors=True)
 
     misses = [lbl for lbl, passed in checks if not passed]
@@ -956,6 +1208,32 @@ def main(argv=None):
     p_vr.add_argument("dir", nargs="?", default=".")
     p_vr.add_argument("--strict", action="store_true")
     p_vr.add_argument("--max-lines", type=int, default=500)
+    p_vr.add_argument("--record-lessons", action="store_true")
+    p_vr.add_argument("--no-stack-check", action="store_true")
+
+    p_lsn = sub.add_parser("lessons")
+    lsn_sub = p_lsn.add_subparsers(dest="lessons_cmd")
+    pl_rec = lsn_sub.add_parser("record")
+    pl_rec.add_argument("--scope", default="general")
+    pl_rec.add_argument("--trigger", required=True)
+    pl_rec.add_argument("--symptom", required=True)
+    pl_rec.add_argument("--guardrail", required=True)
+    pl_rec.add_argument("--project", default="")
+    pl_rec.add_argument("--evidence", default="")
+    pl_rec.add_argument("--activate", action="store_true")
+    pl_qry = lsn_sub.add_parser("query")
+    pl_qry.add_argument("--scope", action="append", default=[])
+    pl_qry.add_argument("--top-k", type=int, default=5)
+    pl_qry.add_argument("--max-chars", type=int, default=600)
+    pl_qry.add_argument("--no-bump", action="store_true")
+    pl_lst = lsn_sub.add_parser("list")
+    pl_lst.add_argument("--status", default=None)
+    pl_act = lsn_sub.add_parser("activate")
+    pl_act.add_argument("lesson_id")
+    lsn_sub.add_parser("prune")
+    pl_prm = lsn_sub.add_parser("promote")
+    pl_prm.add_argument("lesson_id")
+    pl_prm.add_argument("--no-gate", action="store_true")
 
     p_prog = sub.add_parser("progress")
     p_prog.add_argument("dir", nargs="?", default=".")
@@ -980,9 +1258,16 @@ def main(argv=None):
     if ns.cmd == "archive":
         return cmd_archive(ns.slug, ns.dir, force=ns.force)
     if ns.cmd == "verify":
-        errs, warns = verify_project(ns.dir, max_lines=ns.max_lines)
+        errs, warns = verify_project(
+            ns.dir,
+            max_lines=ns.max_lines,
+            record_lessons=ns.record_lessons,
+            check_stack=not ns.no_stack_check,
+        )
         for w in warns:
             _emit(f"⚠ {w}")
+        if ns.record_lessons and (errs or warns):
+            _emit("（已将本次校验发现归类写入运行时经验库 candidate；跨 2 个项目复现将自动升格为 active）")
         all_fail = errs + (warns if ns.strict else [])
         if all_fail:
             _emit(f"VERIFY FAIL {ns.dir} (errors={len(errs)}, warnings={len(warns)}, strict={ns.strict}):")
@@ -994,6 +1279,59 @@ def main(argv=None):
             return 1
         _emit(f"VERIFY PASS {ns.dir} (errors=0, warnings={len(warns)})")
         return 0
+    if ns.cmd == "lessons":
+        if LS is None:
+            _emit("✘ 未找到共享经验库模块 lj-skills/scripts/lessons_store.py")
+            return 2
+        if ns.lessons_cmd == "record":
+            proj_label = ns.project or os.path.basename(os.getcwd()) or "unknown"
+            res = LS.record(
+                SKILL_NAME, ns.scope, ns.trigger, ns.symptom, ns.guardrail,
+                source_project=proj_label, evidence=ns.evidence, activate=ns.activate,
+            )
+            les = res["lesson"]
+            extra = "（跨项目自动升格 active）" if res.get("promoted_to_active") and res["action"] == "merged" else ""
+            _emit(f"✔ {res['action']} {les['id']} [{les['status']}]{extra}")
+            return 0
+        if ns.lessons_cmd == "query":
+            hits = LS.query(
+                SKILL_NAME, scopes=ns.scope, top_k=ns.top_k,
+                max_chars=ns.max_chars, bump_hits=not ns.no_bump,
+            )
+            if not hits:
+                _emit("（无匹配的活跃经验）")
+            else:
+                for h in hits:
+                    _emit(LS.format_lesson_line(h))
+            return 0
+        if ns.lessons_cmd == "list":
+            rows = LS.list_lessons(SKILL_NAME, status=ns.status)
+            if not rows:
+                _emit("（经验库为空）")
+                return 0
+            for r in rows:
+                _emit(f"{r['id']} [{r['status']}] scope={r.get('scope')} hits={r.get('hit_count', 0)} "
+                      f"projects={len(r.get('source_projects') or [])} · {r.get('guardrail')}")
+            return 0
+        if ns.lessons_cmd == "activate":
+            row = LS.activate_lesson(SKILL_NAME, ns.lesson_id)
+            _emit(f"✔ 已激活 {row['id']} → {row['status']}")
+            return 0
+        if ns.lessons_cmd == "prune":
+            retired = LS.prune(SKILL_NAME)
+            _emit(f"✔ 已退场 {len(retired)} 条超期经验" + (f"：{', '.join(retired)}" if retired else ""))
+            return 0
+        if ns.lessons_cmd == "promote":
+            res = LS.promote(SKILL_NAME, ns.lesson_id, _SUITE_ROOT, run_gate=not ns.no_gate)
+            if not res["ok"]:
+                _emit(f"✘ 晋升门禁失败，已自动回滚 {res['ref_path']}（rc={res['gate_rc']}）")
+                if res.get("gate_output"):
+                    _emit(res["gate_output"])
+                return 1
+            _emit(f"✔ 已晋升 {ns.lesson_id} → {res['ref_path']}")
+            return 0
+        p_lsn.print_help()
+        return 2
     if ns.cmd == "progress":
         return cmd_progress(ns.dir)
     if ns.cmd == "freeze":

@@ -52,12 +52,14 @@ C. 继续，我会在 80% 时再提醒。"
 ```bash
 python scripts/product_cli.py init <项目目录> --mode delivery --track fast --type ai-agent|saas|hybrid --name "<产品名>"
 python scripts/product_cli.py compile-spec <项目目录> --feature "<功能名>" --slug <slug> --format openspec --prototype
-python scripts/product_cli.py verify <项目目录> --strict
+python scripts/product_cli.py verify <项目目录> --strict --record-lessons
 python scripts/product_cli.py promote <文档> --snapshot    # 草稿转正为 living 并归档旧快照
 python scripts/product_cli.py archive <slug> <项目目录>    # 变更任务完成后合并回 openspec/specs/ 并归档
+python scripts/product_cli.py lessons query|list|prune|promote  # 隔离经验库检索、退场与门禁晋升
 ```
 
-- 默认先出可点击 HTML 原型或黄金对话流，再锁定 EARS 约束（`WHEN ..., THE SYSTEM SHALL/MUST ...`）与 `Given / When / Then` 场景；AI 产品必含成本/延迟预算与 ≥6 条多类别 `eval_contract.jsonl`。
+- 默认先出可点击 HTML 原型或黄金对话流，再锁定 EARS 约束（`WHEN ..., THE SYSTEM SHALL/MUST ...`）与 `Given / When / Then` 场景（大小写不敏感）；AI 产品自动挂载 `~/.lj-skills/stack-snapshot.json` 鲜活度基线，必含成本/延迟预算与 ≥6 条多类别 `eval_contract.jsonl`。
+- **禁止直接改写 `SKILL.md` 积累项目特例**：踩坑经验统一进 `~/.lj-skills/lessons/lj-product-skill.jsonl`，经跨项目复现或 `promote` 过门禁后才写入 `references/learned-guardrails.md`。
 - **禁止把未深填占位词的骨架直接交付**：必须通过 `product_cli.py verify --strict`（拦截占位词、ADR 断链、重复 `v0.x` 副本、超 500 行文档与未归档堆积）。
 
 ## 三种入口（路由）

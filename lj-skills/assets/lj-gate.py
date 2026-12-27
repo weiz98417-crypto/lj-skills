@@ -183,8 +183,67 @@ def merge(reasons):
     sys.stdout.flush()
 
 
+def run_session_check():
+    """纯本地只读会话启动提醒（零网络、零子进程），绝不阻断会话启动。"""
+    import time
+    from datetime import datetime, timezone
+
+    msgs = []
+    sdir = state_dir()
+    now_ts = int(time.time())
+
+    # 1) 读 24h 更新检查缓存
+    upd_path = os.path.join(sdir, "update-check.json")
+    if os.path.isfile(upd_path):
+        try:
+            with io.open(upd_path, encoding="utf-8-sig", errors="replace") as fh:
+                upd = json.load(fh)
+            snooze_until = int(upd.get("snooze_until") or 0)
+            if upd.get("update_available") and now_ts >= snooze_until:
+                lv = upd.get("local_version") or "?"
+                rv = upd.get("remote_version") or upd.get("remote_sha") or "新提交"
+                msgs.append("[lj-skills] 发现新版本（本地 v%s -> 远程 %s），运行 upgrade.py apply 或输入 /lj-upgrade 更新。" % (lv, rv))
+        except Exception:
+            pass
+
+    # 2) 读动态技术栈快照鲜活度（14 天 TTL）
+    snap_env = (os.environ.get("LJ_STACK_SNAPSHOT") or "").strip()
+    snap_path = snap_env if snap_env else os.path.join(os.path.expanduser("~"), ".lj-skills", "stack-snapshot.json")
+    stale = False
+    if not os.path.isfile(snap_path):
+        stale = True
+    else:
+        try:
+            with io.open(snap_path, encoding="utf-8-sig", errors="replace") as fh:
+                snap = json.load(fh)
+            stamp = str(snap.get("updated_at") or "")
+            if not stamp:
+                entries = snap.get("entries") or {}
+                dates = [str(v.get("retrieved_at") or "")[:10] for v in entries.values() if isinstance(v, dict) and v.get("retrieved_at")]
+                stamp = max(dates) if dates else ""
+            if len(stamp) < 10:
+                stale = True
+            else:
+                dt = datetime.strptime(stamp[:10], "%Y-%m-%d").replace(tzinfo=timezone.utc).date()
+                today = datetime.now(timezone.utc).date()
+                if (today - dt).days > 14:
+                    stale = True
+        except Exception:
+            stale = True
+    if stale:
+        msgs.append("[lj-skills] 技术栈快照缺失或已超 14 天未刷新，建议运行 stack_sync.py refresh。")
+
+    if msgs:
+        utf8_out()
+        sys.stdout.write("\n".join(msgs) + "\n")
+        sys.stdout.flush()
+
+
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else "prewrite"
+    if mode == "session-check":
+        run_session_check()
+        sys.exit(0)
     if mode not in ("prewrite", "count"):
         sys.exit(0)
     raw = sys.stdin.buffer.read()

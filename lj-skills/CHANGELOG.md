@@ -1,5 +1,24 @@
 # lj-skills 更新日志
 
+## v2.14.3（2026-12-27）
+
+落地套件分发更新与运行时经验演进的双层自更新底座，并接入 `lj-product-skill` 的经验库联动与动态技术栈鲜活度检查。
+
+### 改动
+
+- **套件安全更新与哈希锁（`lj-skills/scripts/upgrade.py`）**：
+  - 新增 `check`（24h 本地缓存 + `git ls-remote` 与 GitHub `releases.atom` 降级）、`snooze`（24h/48h/168h 退避）、`apply`（脏树拒拉、仅允许 `ff-only`、先构建与源态体检、事务备份、镜像同步 `~/.agents/skills` 与 `lj-gate.py` 及 `~/.claude/commands/lj-*.md`、生成 `skills-lock.json`、装后 `audit.py --quick` 失败自动回滚）、`rollback`、`verify-lock` 与 `status`。
+- **共享运行时经验库（`lj-skills/scripts/lessons_store.py`）**：
+  - 经验存储于 `~/.lj-skills/lessons/<skill>.jsonl`，与源码物理隔离；单项目记 `candidate`，跨 2 个不同项目或人工激活升格为 `active`；检索硬限 Top-5 与 600 字符；超期条目 `prune` 标为 `retired`；`promote` 写入 `references/learned-guardrails.md` 并经 `audit.py --quick` 校验，失败立即回滚。
+- **轻量 `SessionStart` 启动提醒与命令薄壳**：
+  - `lj-gate.py` 新增只读零网络 `session-check` 模式（检测 24h 更新缓存与 14 天技术栈快照鲜活度），`build-plugin.py` 打包写入 `SessionStart` Hook。
+  - 补齐 `commands/lj-product.md`、`lj-industry.md`、`lj-efficiency.md`、`lj-proposal.md`、`lj-radar.md`、`lj-upgrade.md` 薄壳入口，避免泛化触发撞车。
+- **`lj-product-skill` 联动升级（`product_cli.py`）**：
+  - `init` / `compile-spec` / `verify` 接入 `~/.lj-skills/stack-snapshot.json` 鲜活度基线与 14 天过期提醒，并按预算注入匹配 `active` 经验；
+  - 新增 `lessons record|query|list|activate|prune|promote` 与 `verify --record-lessons`；
+  - 修复 `verify` 中 `Given`/`When`/`Then` 大小写敏感导致原生大写 OpenSpec 误报的缺陷。
+- **`audit.py` 新增覆盖**：注册 `lessons_store` 与 `upgrade` 自检，上调 `product_cli` 自检下限至 14。
+
 ## v2.14.0（2026-12-27）
 
 将 `lj-product-skill` 升级为 2026 Spec-Driven 双模引擎：精准分流「实战交付」与「教学教练」，引入活文档防膨胀、OpenSpec 原生编译、可点击 HTML 原型、AI 评测契约与反漂移门禁。
