@@ -1,21 +1,22 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""stack_sync.py — 动态技术栈同步与查询引擎（国内网络优先、开源自动拉取 + 闭源带出处记录、TTL 感知）。
+"""stack_sync.py — 动态技术栈同步与查询引擎（运行态快照与源码分离、国内镜像兼容 PEP 691、自动消费 pricing_key）。
 
 解决的核心问题：
   静态 Markdown 工具清单半年就过期（写死旧模型名与旧价格）。本脚本把「慢变量架构槽位」与
   「快变量工具活态/版本/价格」分离：
     · 清单在 stack-catalog.json（声明每个能力槽位的开源/国内闭源候选项与核验通道）；
-    · 快照在 stack-snapshot.json（每条带 source_url + retrieved_at + 活态状态，受 TTL 约束）；
-    · 国内网络优先：PyPI 自动支持清华镜像回退，npm 支持 npmmirror 回退，GitHub 不可达时零报错
-      降级为「使用上次快照 + 标 stale + 给出实时检索指令」；
-    · 国内闭源生态（钉钉/飞书/企微/扣子/百炼/一体机）是一等公民，支持 `record` 把实时检索结果
-      带 URL 与 UTC 时间戳写入快照。
+    · 快照默认落在运行态目录 LJ_STATE_DIR / ~/.lj-skills/stack-snapshot.json，绝不污染技能源码目录；
+    · 国内网络优先：PyPI 国内镜像走标准 PEP 691 JSON Simple API，npm 走 npmmirror；
+      GitHub 不可达时零报错降级为「保留上次快照 + 标 stale + 给出实时检索指令」；
+    · 凡未配置 github/pypi/npm/pricing_key 任一自动化源键的条目（含国内闭源平台、zhipu-glm、openclaw），
+      统一归入 verify_query 人工核验提示，不误报通道受阻失败；
+    · 支持 `record` 把实时检索结果带 URL 与 UTC 时间戳写入快照。
 
 用法:
   python scripts/stack_sync.py status [--as-of YYYY-MM-DD]
   python scripts/stack_sync.py query --slot <slot|all> [--ecosystem open_source|domestic_closed|hybrid] [--json]
-  python scripts/stack_sync.py refresh [--slot <slot|all>] [--china-mirror]
+  python scripts/stack_sync.py refresh [--slot <slot|all>] [--no-china-mirror]
   python scripts/stack_sync.py record --id <item_id> --url <https://...> --summary "<核验摘要>" [--status active|watch|risk]
   python scripts/stack_sync.py --selfcheck
 """
@@ -25,24 +26,33 @@ import io
 import json
 import os
 import re
+import ssl
 import sys
 import time
+import urllib.error
+import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 SKILL_DIR = os.path.dirname(_HERE)
 DEFAULT_CATALOG = os.path.join(SKILL_DIR, "stack-catalog.json")
-DEFAULT_SNAPSHOT = os.path.join(SKILL_DIR, "stack-snapshot.json")
+
+
+def default_snapshot_path():
+    base = os.environ.get("LJ_STATE_DIR") or os.path.join(os.path.expanduser("~"), ".lj-skills")
+    return os.path.join(base, "stack-snapshot.json")
+
+
+DEFAULT_SNAPSHOT = default_snapshot_path()
 
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 import data_sources as DS
 
-PYPI_MIRRORS = (
-    "https://pypi.org/pypi/%s/json",
-    "https://pypi.tuna.tsinghua.edu.cn/pypi/%s/json",
-)
+AUTOMATED_KEYS = ("github", "pypi", "npm", "pricing_key")
+PYPI_OFFICIAL_JSON = "https://pypi.org/pypi/%s/json"
+PYPI_TUNA_SIMPLE = "https://pypi.tuna.tsinghua.edu.cn/simple/%s/"
 NPM_MIRRORS = (
     "https://registry.npmmirror.com/%s",
     "https://registry.npmjs.org/%s",
@@ -71,17 +81,22 @@ def load_catalog(path=DEFAULT_CATALOG):
     return doc
 
 
-def load_snapshot(path=DEFAULT_SNAPSHOT):
-    if not os.path.isfile(path):
+def load_snapshot(path=None):
+    sp = path or default_snapshot_path()
+    if not os.path.isfile(sp):
         return {"schema": "stack-snapshot-1", "updated_at": None, "entries": {}}
     try:
-        with io.open(path, encoding="utf-8", errors="replace") as fh:
+        with io.open(sp, encoding="utf-8", errors="replace") as fh:
             doc = json.load(fh)
         if isinstance(doc, dict) and isinstance(doc.get("entries"), dict):
             return doc
     except Exception:
         pass
     return {"schema": "stack-snapshot-1", "updated_at": None, "entries": {}}
+
+
+def has_automated_source(item):
+    return any(bool(item.get(k)) for k in AUTOMATED_KEYS)
 
 
 def _parse_date(s):
@@ -117,34 +132,86 @@ def entry_freshness(snap_entry, ttl_days, as_of_str):
     return ("fresh" if age <= ttl_days else "stale"), age
 
 
+def _extract_pep691_latest(doc):
+    """从 PEP 691 JSON Simple API 响应中提取最新版本号（排除明显 yanked 文件）。"""
+    versions = doc.get("versions")
+    if isinstance(versions, list) and versions:
+        return str(versions[-1])
+    files = doc.get("files") or []
+    best = None
+    for f in files:
+        if not isinstance(f, dict) or f.get("yanked"):
+            continue
+        fn = str(f.get("filename") or "")
+        m = re.search(r"-(\d+\.\d+(?:\.\d+)?)(?:[-+.]|\.(?:tar\.gz|whl))", fn)
+        if m:
+            best = m.group(1)
+    return best
+
+
+def _fetch_pypi_tuna_simple(pkg):
+    url = PYPI_TUNA_SIMPLE % pkg
+    req = urllib.request.Request(url, headers={
+        "User-Agent": DS.USER_AGENT,
+        "Accept": "application/vnd.pypi.simple.v1+json",
+    })
+    try:
+        ctx = ssl.create_default_context()
+        with urllib.request.urlopen(req, timeout=12, context=ctx) as resp:
+            if resp.status != 200:
+                return None, "HTTP %s" % resp.status
+            body = resp.read()
+            fetched_at = DS.stamp_now()
+            doc = json.loads(body.decode("utf-8", "replace"))
+            ver = _extract_pep691_latest(doc)
+            if not ver:
+                return None, "PEP 691 响应无版本信息"
+            return {
+                "version": ver, "upload_time": None, "days_since_release": None,
+                "source_url": "https://pypi.org/project/%s/" % pkg,
+                "retrieved_at": fetched_at, "mirror_used": url,
+            }, None
+    except Exception as exc:
+        return None, "%s: %s" % (type(exc).__name__, exc)
+
+
+def _fetch_pypi_official(pkg):
+    api_url = PYPI_OFFICIAL_JSON % pkg
+    st, body, _hdr, _el, err = DS.http_get(api_url, timeout=15)
+    fetched_at = DS.stamp_now()
+    if st == 200 and body:
+        try:
+            doc = json.loads(body.decode("utf-8", "replace"))
+            info = doc.get("info") or {}
+            ver = info.get("version") or ""
+            releases = doc.get("releases") or {}
+            files = releases.get(ver) or []
+            times = [f.get("upload_time_iso_8601") or f.get("upload_time")
+                     for f in files if isinstance(f, dict) and (f.get("upload_time_iso_8601") or f.get("upload_time"))]
+            up = max(times) if times else None
+            days = DS._days_since(up, datetime.strptime(fetched_at, "%Y-%m-%dT%H:%M:%SZ"))
+            return {
+                "version": ver, "upload_time": up, "days_since_release": days,
+                "source_url": info.get("package_url") or api_url,
+                "retrieved_at": fetched_at, "mirror_used": api_url,
+            }, None
+        except Exception as exc:
+            return None, str(exc)
+    return None, err or ("HTTP %s" % st)
+
+
 def _fetch_pypi_with_fallback(pkg, china_mirror=True):
-    urls = list(reversed(PYPI_MIRRORS)) if china_mirror else list(PYPI_MIRRORS)
-    last_err = ""
-    for tmpl in urls:
-        api_url = tmpl % pkg
-        st, body, hdr, _el, err = DS.http_get(api_url, timeout=15)
-        fetched_at = DS.stamp_now()
-        if st == 200 and body:
-            try:
-                doc = json.loads(body.decode("utf-8", "replace"))
-                info = doc.get("info") or {}
-                ver = info.get("version") or ""
-                releases = doc.get("releases") or {}
-                files = releases.get(ver) or []
-                times = [f.get("upload_time_iso_8601") or f.get("upload_time")
-                         for f in files if isinstance(f, dict) and (f.get("upload_time_iso_8601") or f.get("upload_time"))]
-                up = max(times) if times else None
-                days = DS._days_since(up, datetime.strptime(fetched_at, "%Y-%m-%dT%H:%M:%SZ"))
-                return {
-                    "version": ver, "upload_time": up, "days_since_release": days,
-                    "source_url": info.get("package_url") or api_url,
-                    "retrieved_at": fetched_at, "mirror_used": api_url,
-                }, None
-            except Exception as exc:
-                last_err = str(exc)
-        else:
-            last_err = err or ("HTTP %s" % st)
-    return None, last_err
+    if china_mirror:
+        res, err1 = _fetch_pypi_tuna_simple(pkg)
+        if res:
+            return res, None
+        res2, err2 = _fetch_pypi_official(pkg)
+        return res2, None if res2 else ("tuna:%s | pypi:%s" % (err1, err2))
+    res, err1 = _fetch_pypi_official(pkg)
+    if res:
+        return res, None
+    res2, err2 = _fetch_pypi_tuna_simple(pkg)
+    return res2, None if res2 else ("pypi:%s | tuna:%s" % (err1, err2))
 
 
 def _fetch_npm_with_fallback(pkg, china_mirror=True):
@@ -175,11 +242,48 @@ def _fetch_npm_with_fallback(pkg, china_mirror=True):
     return None, last_err
 
 
-def _refresh_one_item(item, china_mirror=True):
-    """对单条 catalog 项执行网络核验；闭源项不强爬，返回实时检索提示。"""
+def _match_pricing_signal(pricing_key, pricing_table, retrieved_at):
+    """在 litellm 定价字典中匹配 pricing_key，返回精简带出处信号或 None。"""
+    if not pricing_key or not isinstance(pricing_table, dict):
+        return None
+    keys = [k for k in pricing_table if k != "sample_spec"]
+    hits, total = DS._match_keys(pricing_key, keys, exact=False, limit=3)
+    if not hits:
+        return None
+    first = pricing_table.get(hits[0]) or {}
+    return {
+        "pricing_key": pricing_key,
+        "matched_count": total,
+        "top_keys": hits,
+        "input_usd_per_m": DS._num_per_million(first.get("input_cost_per_token")),
+        "output_usd_per_m": DS._num_per_million(first.get("output_cost_per_token")),
+        "max_input_tokens": first.get("max_input_tokens"),
+        "source_url": DS.LITELLM_PAGE_URL,
+        "retrieved_at": retrieved_at,
+        "caveat": "第三方 USD 汇总口径，仅供参考，须与官方人民币定价页核对。",
+    }
+
+
+def _load_pricing_cache():
+    st, body, _hdr, _el, err = DS.http_get(DS.LITELLM_RAW_URL, timeout=20)
+    fetched_at = DS.stamp_now()
+    if err or st != 200 or not body:
+        return None, None, (err or ("HTTP %s" % st))
+    try:
+        doc = json.loads(body.decode("utf-8", "replace"))
+        if not isinstance(doc, dict):
+            return None, None, "顶层结构非对象"
+        return doc, fetched_at, None
+    except Exception as exc:
+        return None, None, str(exc)
+
+
+def _refresh_one_item(item, china_mirror=True, pricing_cache=None):
+    """按是否存在自动化源键分流；无源键项统一提示人工核验（不再误报失败）。"""
     iid = item["id"]
-    if item.get("ecosystem") == "domestic_closed":
-        return iid, None, "闭源国内平台：请用 anysearch/WebSearch 执行 `%s` 后走 `stack_sync.py record`" % item.get("verify_query", "")
+    if not has_automated_source(item):
+        vq = item.get("verify_query") or item.get("official_url") or iid
+        return iid, None, "manual", "无公开自动化源：请用 anysearch/WebSearch 执行 `%s` 后走 `stack_sync.py record`" % vq
 
     signals = {}
     errors = []
@@ -187,6 +291,19 @@ def _refresh_one_item(item, china_mirror=True):
     archived = False
     source_url = item.get("official_url") or ""
     retrieved_at = None
+
+    if item.get("pricing_key"):
+        ptable, pret, perr = pricing_cache if pricing_cache else (None, None, "未预载定价表")
+        if ptable and pret:
+            sig = _match_pricing_signal(item["pricing_key"], ptable, pret)
+            if sig:
+                signals["pricing"] = sig
+                source_url = source_url or sig["source_url"]
+                retrieved_at = retrieved_at or pret
+            else:
+                errors.append("pricing:未命中 %s" % item["pricing_key"])
+        else:
+            errors.append("pricing:%s" % perr)
 
     if item.get("pypi"):
         res, err = _fetch_pypi_with_fallback(item["pypi"], china_mirror=china_mirror)
@@ -231,7 +348,7 @@ def _refresh_one_item(item, china_mirror=True):
             errors.append("github:%s" % err)
 
     if not signals or not retrieved_at:
-        return iid, None, "通道受阻（保留原快照）：%s" % "；".join(errors or ["无可用开源接口"])
+        return iid, None, "failed", "通道受阻（保留原快照）：%s" % "；".join(errors or ["无可用开源接口"])
 
     min_days = min(days_candidates) if days_candidates else None
     activity = classify_activity(archived=archived, days_since_update=min_days)
@@ -245,7 +362,7 @@ def _refresh_one_item(item, china_mirror=True):
         "partial_errors": errors,
     }
     DS.require_provenance(entry)
-    return iid, entry, None
+    return iid, entry, "updated", None
 
 
 def _all_items(catalog, slot_filter="all"):
@@ -269,14 +386,26 @@ def _selfcheck():
     cat = load_catalog()
     slots = cat["slots"]
     all_its = _all_items(cat, "all")
+    item_map = {it["id"]: it for _, _, it in all_its}
     ok("catalog loads >= 7 slots", len(slots) >= 7)
     ok("catalog has >= 18 items", len(all_its) >= 18)
-    ids = [it["id"] for _, _, it in all_its]
-    ok("item ids unique", len(ids) == len(set(ids)))
+    ok("item ids unique", len(item_map) == len(all_its))
     ok("includes domestic portals (dingtalk/feishu/wecom)",
-       {"dingtalk-ai", "feishu-ai", "wecom-ai"}.issubset(set(ids)))
+       {"dingtalk-ai", "feishu-ai", "wecom-ai"}.issubset(set(item_map)))
     ok("includes xinchuang all-in-one & ragflow & fastgpt",
-       {"xinchuang-all-in-one", "ragflow", "fastgpt"}.issubset(set(ids)))
+       {"xinchuang-all-in-one", "ragflow", "fastgpt"}.issubset(set(item_map)))
+    ok("default snapshot outside SKILL_DIR",
+       not os.path.normcase(os.path.abspath(default_snapshot_path())).startswith(
+           os.path.normcase(os.path.abspath(SKILL_DIR))))
+    # zhipu-glm 与 openclaw 无开源自动化源键 → 必须归入 manual 提示而非报错
+    _i1, _e1, kind_z, _n1 = _refresh_one_item(item_map["zhipu-glm"])
+    _i2, _e2, kind_o, _n2 = _refresh_one_item(item_map["openclaw"])
+    ok("items without automated keys route to manual verify", kind_z == "manual" and kind_o == "manual")
+    # pricing_key 匹配逻辑
+    fake_table = {"deepseek-chat": {"input_cost_per_token": 0.000001, "output_cost_per_token": 0.000002, "max_input_tokens": 128000}}
+    sig = _match_pricing_signal("deepseek-chat", fake_table, DS.stamp_now())
+    ok("pricing_key signal matcher works", sig is not None and sig["input_usd_per_m"] == 1.0)
+    ok("PEP 691 version extraction works", _extract_pep691_latest({"versions": ["1.0.0", "1.2.3"]}) == "1.2.3")
     ok("activity classification rules",
        classify_activity(True, 5) == "risk_archived"
        and classify_activity(False, 30) == "active"
@@ -286,7 +415,6 @@ def _selfcheck():
        entry_freshness({"retrieved_at": "2026-12-20T00:00:00Z"}, 14, "2026-12-27")[0] == "fresh"
        and entry_freshness({"retrieved_at": "2026-11-01T00:00:00Z"}, 14, "2026-12-27")[0] == "stale"
        and entry_freshness(None, 14, "2026-12-27")[0] == "unverified")
-    # 反向对照：record 缺 URL 必须被出处守卫拒掉
     bad_rec = False
     try:
         DS.require_provenance({"source_url": "not-a-url", "retrieved_at": DS.stamp_now()})
@@ -308,7 +436,7 @@ def main(argv=None):
 
     ap = argparse.ArgumentParser(description="lj-tech-radar 动态技术栈同步与查询引擎")
     ap.add_argument("--catalog", default=DEFAULT_CATALOG)
-    ap.add_argument("--snapshot", default=DEFAULT_SNAPSHOT)
+    ap.add_argument("--snapshot", default=default_snapshot_path())
     sub = ap.add_subparsers(dest="cmd")
 
     p_st = sub.add_parser("status")
@@ -348,6 +476,7 @@ def main(argv=None):
         _emit(json.dumps({
             "as_of": ns.as_of, "ttl_days": ttl, "slots": len(cat["slots"]),
             "total_items": len(items), "freshness": counts,
+            "snapshot_path": ns.snapshot,
             "snapshot_updated_at": snap.get("updated_at"),
         }, ensure_ascii=False, indent=2))
         return 0
@@ -399,23 +528,26 @@ def main(argv=None):
         snap["entries"][ns.id] = entry
         snap["updated_at"] = entry["retrieved_at"]
         _atomic_write(ns.snapshot, json.dumps(snap, ensure_ascii=False, indent=2) + "\n")
-        _emit(f"✔ 已记录 {ns.id}（{entry['retrieved_at']} · {entry['source_url']}）")
+        _emit(f"✔ 已记录 {ns.id}（{entry['retrieved_at']} · {entry['source_url']}）→ {ns.snapshot}")
         return 0
 
     if ns.cmd == "refresh":
         items = [it for _, _, it in _all_items(cat, ns.slot)]
         china_mirror = not ns.no_china_mirror
-        updated, skipped, failed = 0, 0, 0
+        pricing_cache = None
+        if any(it.get("pricing_key") for it in items):
+            pricing_cache = _load_pricing_cache()
+        updated, manual, failed = 0, 0, 0
         with ThreadPoolExecutor(max_workers=min(6, max(1, len(items)))) as pool:
-            futs = [pool.submit(_refresh_one_item, it, china_mirror) for it in items]
+            futs = [pool.submit(_refresh_one_item, it, china_mirror, pricing_cache) for it in items]
             for fut in futs:
-                iid, entry, note = fut.result()
-                if entry is not None:
+                iid, entry, kind, note = fut.result()
+                if kind == "updated" and entry is not None:
                     snap["entries"][iid] = entry
                     updated += 1
                     _emit(f"✔ {iid}: activity={entry['activity']} ({entry['source_url']})")
-                elif note and note.startswith("闭源"):
-                    skipped += 1
+                elif kind == "manual":
+                    manual += 1
                     _emit(f"· {iid}: {note}")
                 else:
                     failed += 1
@@ -423,7 +555,7 @@ def main(argv=None):
         if updated > 0:
             snap["updated_at"] = DS.stamp_now()
             _atomic_write(ns.snapshot, json.dumps(snap, ensure_ascii=False, indent=2) + "\n")
-        _emit(f"REFRESH updated={updated} domestic_closed_manual={skipped} failed={failed}")
+        _emit(f"REFRESH updated={updated} manual_verify={manual} failed={failed} snapshot={ns.snapshot}")
         return 0
     return 0
 

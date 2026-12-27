@@ -95,7 +95,8 @@ STATE_REQUIRED = ["schema_version", "session_id", "skill", "customer_tier", "pro
 # 档位 S/M/L；"" 是初始化占位（Phase 0.2 才锁档），不算非法值——否则 SKILL.md 自己的
 # 初始化命令都会被 prewrite 拦掉。
 TIER_ENUM = ["", "S", "M", "L"]
-PHASE_RE = re.compile(r"^phase-\d+(?:\.\d+)?$")
+TRACK_ENUM = ["fast", "full"]
+PHASE_RE = re.compile(r"^(?:phase-\d+(?:\.\d+)?|fast-track(?:-[a-z0-9-]+)?)$")
 
 # data_sources 的枚举来自 product SKILL.md 第 75 行的共享 schema 约定
 DS_REQUIRED = ["name", "method", "status"]
@@ -467,10 +468,13 @@ def check_structure(doc):
         errs.append(u"customer_tier 非法: %s（合法值：%s；未锁档写空串）"
                     % (tier, u"|".join(t for t in TIER_ENUM if t)))
 
+    if "track" in doc and doc.get("track") not in TRACK_ENUM:
+        errs.append(u"track 非法: %r（合法值：fast|full）" % (doc.get("track"),))
+
     phase = doc.get("current_phase")
     if "current_phase" in doc:
         if not isinstance(phase, str) or not PHASE_RE.match(phase or ""):
-            errs.append(u"current_phase 非法: %s（形状应为 phase-N 或 phase-N.M，如 phase-3.5）" % phase)
+            errs.append(u"current_phase 非法: %s（全轨形状应为 phase-N 或 phase-N.M；快轨应为 fast-track 或 fast-track-xxx）" % phase)
 
     if "phases" in doc and not isinstance(doc.get("phases"), dict):
         errs.append(u"phases 应为对象")

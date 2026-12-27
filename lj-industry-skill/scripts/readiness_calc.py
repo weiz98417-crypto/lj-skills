@@ -136,9 +136,20 @@ def calculate_unit_economics(
     appliance_monthly_ops_yuan=8000.0,
 ):
     """人民币单任务单位经济模型：公有云分层 API vs 私有化/一体机固定摊销 + 盈亏平衡接管率。"""
-    tasks = max(1.0, float(monthly_tasks))
+    tasks = float(monthly_tasks)
+    if tasks <= 0:
+        raise ValueError("monthly_tasks 必须 > 0")
     human_c = float(human_unit_cost_yuan)
-    tk_cost = float(takeover_cost_yuan) if takeover_cost_yuan is not None else round(human_c * 0.8, 2)
+    if human_c < 0:
+        raise ValueError("human_unit_cost_yuan 不能为负")
+    if float(depreciation_years) <= 0:
+        raise ValueError("depreciation_years 必须 > 0")
+    if not (0.0 <= float(takeover_rate) <= 1.0):
+        raise ValueError("takeover_rate 必须在 0~1 之间")
+    if not (0.0 <= float(cache_hit_rate) <= 1.0):
+        raise ValueError("cache_hit_rate 必须在 0~1 之间")
+    # 审阅错误 AI 草稿 + 人工返工通常不低于纯人工直接干活（默认 1.1x），避免出现“100% 失败仍省钱”失真结论
+    tk_cost = float(takeover_cost_yuan) if takeover_cost_yuan is not None else round(human_c * 1.1, 2)
     r_sum = max(1e-9, float(fast_ratio) + float(main_ratio) + float(reason_ratio))
     rf, rm, rr = fast_ratio / r_sum, main_ratio / r_sum, reason_ratio / r_sum
 
@@ -235,14 +246,25 @@ def probe_pdf_docs(target_path, max_pages=30):
         return {"available": True, "files": 0, "error": "未找到 PDF 样本文件"}
 
     total_pages, scanned_pages, complex_pages, total_chars = 0, 0, 0, 0
+    skipped_files = []
     for fp in pdf_files:
-        doc = fitz.open(fp)
         try:
+            doc = fitz.open(fp)
+        except Exception as exc:
+            skipped_files.append({"file": os.path.basename(fp), "reason": f"{type(exc).__name__}: {exc}"})
+            continue
+        try:
+            if getattr(doc, "needs_pass", False):
+                skipped_files.append({"file": os.path.basename(fp), "reason": "加密 PDF 需密码"})
+                continue
             for i in range(min(len(doc), max_pages)):
-                page = doc[i]
-                txt = (page.get_text("text") or "").strip()
-                imgs = page.get_images(full=False)
-                drawings = page.get_drawings()
+                try:
+                    page = doc[i]
+                    txt = (page.get_text("text") or "").strip()
+                    imgs = page.get_images(full=False)
+                    drawings = page.get_drawings()
+                except Exception:
+                    continue
                 total_pages += 1
                 total_chars += len(txt)
                 if len(txt) < 40 and len(imgs) >= 1:
@@ -258,6 +280,7 @@ def probe_pdf_docs(target_path, max_pages=30):
     return {
         "available": True,
         "files_scanned": len(pdf_files),
+        "skipped_files": skipped_files,
         "pages_sampled": total_pages,
         "avg_chars_per_page": round(total_chars / float(max(1, total_pages)), 1),
         "scanned_page_ratio": scanned_ratio,
@@ -265,6 +288,23 @@ def probe_pdf_docs(target_path, max_pages=30):
         "complexity_level": level,
         "parsing_recommendation": advice,
     }
+
+
+UNIT_ECON_ALLOWED_KEYS = frozenset((
+    "monthly_tasks", "human_unit_cost_yuan", "avg_input_tokens", "avg_output_tokens",
+    "avg_steps", "cache_hit_rate", "fast_ratio", "main_ratio", "reason_ratio",
+    "fast_in_per_m", "fast_out_per_m", "main_in_per_m", "main_out_per_m",
+    "reason_in_per_m", "reason_out_per_m", "takeover_rate", "takeover_cost_yuan",
+    "appliance_capex_wan", "depreciation_years", "appliance_monthly_ops_yuan",
+))
+
+
+def filter_unit_econ_cfg(cfg):
+    if not isinstance(cfg, dict):
+        raise ValueError("unit-econ JSON 顶层必须是对象")
+    filtered = {k: v for k, v in cfg.items() if k in UNIT_ECON_ALLOWED_KEYS}
+    ignored = sorted(set(cfg) - UNIT_ECON_ALLOWED_KEYS)
+    return filtered, ignored
 
 
 def _selfcheck():
@@ -293,6 +333,18 @@ def _selfcheck():
     ok("unit-econ high takeover rate flagged",
        "警告" in calculate_unit_economics(monthly_tasks=1000, human_unit_cost_yuan=5.0,
                                           takeover_rate=0.95, takeover_cost_yuan=6.0)["recommendation"])
+    ue_100 = calculate_unit_economics(monthly_tasks=5000, human_unit_cost_yuan=15.0, takeover_rate=1.0)
+    ok("unit-econ 100% takeover loses money and breakeven < 1.0",
+       ue_100["cloud_api_model"]["savings_vs_human_pct"] < 0
+       and ue["cloud_api_model"]["max_takeover_rate_breakeven"] < 1.0)
+    bad_dep = False
+    try:
+        calculate_unit_economics(monthly_tasks=100, human_unit_cost_yuan=10, depreciation_years=0)
+    except ValueError:
+        bad_dep = True
+    ok("unit-econ rejects depreciation_years=0", bad_dep)
+    flt, ign = filter_unit_econ_cfg({"monthly_tasks": 100, "human_unit_cost_yuan": 10, "scenario": "demo"})
+    ok("unit-econ JSON ignores unknown metadata keys", "scenario" in ign and "scenario" not in flt)
     ok("doc complexity classifier",
        classify_doc_complexity(0.4, 0.1)[0] == "high_complexity"
        and classify_doc_complexity(0.0, 0.05)[0] == "low_complexity")
@@ -366,21 +418,28 @@ def main(argv=None):
         _emit(json.dumps(score_scenarios(cfg), ensure_ascii=False, indent=2))
         return 0
     if ns.cmd == "unit-econ":
-        if ns.input:
-            cfg = json.load(io.open(ns.input, encoding="utf-8", errors="replace"))
-            res = calculate_unit_economics(**cfg)
-        else:
-            res = calculate_unit_economics(
-                monthly_tasks=ns.monthly_tasks,
-                human_unit_cost_yuan=ns.human_unit_cost,
-                avg_input_tokens=ns.avg_input_tokens,
-                avg_output_tokens=ns.avg_output_tokens,
-                avg_steps=ns.avg_steps,
-                cache_hit_rate=ns.cache_hit_rate,
-                takeover_rate=ns.takeover_rate,
-                appliance_capex_wan=ns.appliance_capex_wan,
-                appliance_monthly_ops_yuan=ns.appliance_monthly_ops,
-            )
+        try:
+            if ns.input:
+                cfg = json.load(io.open(ns.input, encoding="utf-8", errors="replace"))
+                filtered, ignored = filter_unit_econ_cfg(cfg)
+                res = calculate_unit_economics(**filtered)
+                if ignored:
+                    res["ignored_keys"] = ignored
+            else:
+                res = calculate_unit_economics(
+                    monthly_tasks=ns.monthly_tasks,
+                    human_unit_cost_yuan=ns.human_unit_cost,
+                    avg_input_tokens=ns.avg_input_tokens,
+                    avg_output_tokens=ns.avg_output_tokens,
+                    avg_steps=ns.avg_steps,
+                    cache_hit_rate=ns.cache_hit_rate,
+                    takeover_rate=ns.takeover_rate,
+                    appliance_capex_wan=ns.appliance_capex_wan,
+                    appliance_monthly_ops_yuan=ns.appliance_monthly_ops,
+                )
+        except (ValueError, OSError, json.JSONDecodeError) as exc:
+            _emit(f"✘ 参数错误：{exc}")
+            return 2
         _emit(json.dumps(res, ensure_ascii=False, indent=2))
         return 0
     ap.print_help()

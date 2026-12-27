@@ -47,9 +47,27 @@ def _write(path, content):
         fh.write(content)
 
 
-def _slug(name):
-    s = re.sub(r"[^a-zA-Z0-9_-]+", "-", (name or "").strip()).strip("-").lower()
-    return s or "workflow-mvp"
+def _slug(name, out_dir="", explicit_slug=""):
+    """生成稳定、唯一、符合 kebab-case 规范的技能名。
+
+    优先级：explicit_slug > out_dir 目录名（若为合法 kebab-case）> ASCII 提取 >
+    纯中文名附加确定性短哈希（避免不同中文流程名全部撞成 workflow-mvp）。
+    """
+    import hashlib
+    if explicit_slug:
+        cand = re.sub(r"[^a-zA-Z0-9-]+", "-", explicit_slug.strip()).strip("-").lower()
+        if cand:
+            return cand
+    if out_dir:
+        base = os.path.basename(os.path.abspath(out_dir))
+        if re.match(r"^[a-z0-9]+(?:-[a-z0-9]+)*$", base):
+            return base
+    raw = (name or "").strip()
+    ascii_part = re.sub(r"[^a-zA-Z0-9]+", "-", raw).strip("-").lower()
+    if ascii_part:
+        return ascii_part
+    digest = hashlib.sha1(raw.encode("utf-8")).hexdigest()[:6] if raw else "empty"
+    return f"wf-{digest}"
 
 
 def gen_n8n(name):
@@ -199,8 +217,12 @@ def _render_eval_runner():
 def _render_baseline_calc():
     return (
         "#!/usr/bin/env python3\n"
-        '"""基线前后对照统计器：读 baseline.csv，输出真实耗时节省与返工率变化。"""\n\n'
-        "import csv, io, json, os, sys\n"
+        '"""基线前后对照与 ROI 统计器：读 baseline.csv，输出耗时节省、返工率及月/年化人工节省金额。"""\n\n'
+        "import argparse, csv, io, json, os\n"
+        "ap = argparse.ArgumentParser()\n"
+        "ap.add_argument('--hourly-rate', type=float, default=100.0, help='工时单价（元/小时，默认假设值，建议换真实薪资口径）')\n"
+        "ap.add_argument('--monthly-runs', type=float, default=20.0, help='每月执行次数（默认假设值）')\n"
+        "ns = ap.parse_args()\n"
         "p = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'baseline.csv')\n"
         "by_stage = {'before': [], 'after': []}\n"
         "with io.open(p, encoding='utf-8-sig', newline='') as fh:\n"
@@ -213,20 +235,27 @@ def _render_baseline_calc():
         "                pass\n"
         "def avg(xs, i): return round(sum(x[i] for x in xs) / len(xs), 2) if xs else None\n"
         "b_m, a_m = avg(by_stage['before'], 0), avg(by_stage['after'], 0)\n"
-        "saved = round((b_m - a_m) / b_m * 100.0, 1) if (b_m and a_m is not None and b_m > 0) else None\n"
+        "saved_min = round(b_m - a_m, 2) if (b_m is not None and a_m is not None) else None\n"
+        "saved_pct = round((b_m - a_m) / b_m * 100.0, 1) if (b_m and a_m is not None and b_m > 0) else None\n"
+        "monthly_yuan = round((saved_min / 60.0) * ns.hourly_rate * ns.monthly_runs, 2) if saved_min is not None else None\n"
+        "annual_yuan = round(monthly_yuan * 12.0, 2) if monthly_yuan is not None else None\n"
         "print(json.dumps({\n"
         "    'before_samples': len(by_stage['before']), 'after_samples': len(by_stage['after']),\n"
-        "    'before_avg_minutes': b_m, 'after_avg_minutes': a_m, 'time_saved_pct': saved,\n"
+        "    'before_avg_minutes': b_m, 'after_avg_minutes': a_m,\n"
+        "    'saved_minutes_per_run': saved_min, 'time_saved_pct': saved_pct,\n"
         "    'before_avg_rework': avg(by_stage['before'], 1), 'after_avg_rework': avg(by_stage['after'], 1),\n"
+        "    'hourly_rate_yuan': ns.hourly_rate, 'monthly_runs': ns.monthly_runs,\n"
+        "    'monthly_saved_yuan': monthly_yuan, 'annual_saved_yuan': annual_yuan,\n"
+        "    'caveat': '默认工时单价与月频次为假设值，对外汇报请替换为真实薪资与实测频次。',\n"
         "}, ensure_ascii=False, indent=2))\n"
     )
 
 
-def compile_package(name, host, out_dir, steps=None):
+def compile_package(name, host, out_dir, steps=None, explicit_slug=""):
     step_list = [s.strip() for s in (steps or []) if s.strip()] or [
         "采集原始数据/文档", "规则清洗与格式标准化", "模型抽取或生成草稿", "人工复核并确认发布"
     ]
-    slug = _slug(name)
+    slug = _slug(name, out_dir=out_dir, explicit_slug=explicit_slug)
     created = []
 
     # 共用基线追踪器
@@ -292,11 +321,15 @@ def _selfcheck():
     ok("legacy n8n JSON", len(json.loads(gen_n8n("测试"))["nodes"]) == 4)
     ok("legacy dify YAML", "workflow:" in gen_dify("测试"))
     ok("legacy python script", "def run_pipeline" in gen_python("测试"))
-    # 2. 步骤执行层分类
+    # 2. 步骤执行层分类 + 中文 slug 不碰撞
     ok("step classifier separates deterministic/AI/HITL",
        "确定性" in _classify_step_executor("导出并清洗订单表")
        and "人工" in _classify_step_executor("对外发送合同审批")
        and "快模型" in _classify_step_executor("工单分类打标"))
+    ok("chinese workflow names yield distinct slugs",
+       _slug("周报汇总") != _slug("客户跟进") and _slug("周报汇总").startswith("wf-"))
+    ok("kebab-case out_dir drives skill slug",
+       _slug("周报汇总", out_dir="/tmp/weekly-report") == "weekly-report")
     # 3. 完整编译 agent 包并实跑生成的 eval 与 baseline
     tmp = tempfile.mkdtemp(prefix="lj_compile_test_")
     try:
@@ -307,10 +340,12 @@ def _selfcheck():
         p_ev = subprocess.run([sys.executable, os.path.join(agent_dir, "eval", "run_eval.py")],
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         ok("generated eval/run_eval.py passes", p_ev.returncode == 0)
-        p_bs = subprocess.run([sys.executable, os.path.join(agent_dir, "baseline", "calc_roi.py")],
+        p_bs = subprocess.run([sys.executable, os.path.join(agent_dir, "baseline", "calc_roi.py"),
+                               "--hourly-rate", "120", "--monthly-runs", "20"],
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         bs_doc = json.loads(p_bs.stdout.decode("utf-8", "replace")) if p_bs.returncode == 0 else {}
-        ok("generated baseline/calc_roi.py computes time_saved_pct", bs_doc.get("time_saved_pct") == 73.3)
+        ok("generated baseline/calc_roi.py computes time_saved_pct and annual_saved_yuan",
+           bs_doc.get("time_saved_pct") == 73.3 and bs_doc.get("annual_saved_yuan") == 15840.0)
         # 4. 国内办公宿主 feishu 包
         feishu_dir = os.path.join(tmp, "feishu_pkg")
         files_f = compile_package("客诉分流", "feishu", feishu_dir, ["清洗工单", "自动分类", "人工确认回复"])
@@ -337,10 +372,11 @@ def main(argv=None):
         ap.add_argument("--name", required=True)
         ap.add_argument("--host", required=True, choices=ALL_HOSTS)
         ap.add_argument("--out", required=True)
+        ap.add_argument("--slug", default="", help="可选：显式指定 SKILL.md 的 kebab-case name")
         ap.add_argument("--steps", default="", help="逗号分隔的步骤清单")
         ns = ap.parse_args(args_in)
         steps = [s.strip() for s in re.split(r"[,，→>]+", ns.steps) if s.strip()] if ns.steps else None
-        files = compile_package(ns.name, ns.host, ns.out, steps=steps)
+        files = compile_package(ns.name, ns.host, ns.out, steps=steps, explicit_slug=ns.slug)
         _emit(f"✔ 已编译 {ns.host} 资产包至 {ns.out}（共 {len(files)} 个文件）：")
         for f in files:
             _emit(f"  - {f}")

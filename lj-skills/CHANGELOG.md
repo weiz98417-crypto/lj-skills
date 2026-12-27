@@ -1,5 +1,19 @@
 # lj-skills 更新日志
 
+## v2.12.1（2026-12-27）
+
+基于 `/intended-vs-implemented` 审计，从根因修复 `v2.12.0` 中查出的 7 处意图与实现偏差。
+
+### 修复
+
+- **`readiness_calc.py` 单位经济与容错**：默认人工接管成本由 `0.8×` 修正为 `1.1×`（杜绝「AI 100% 失败仍省 19.9%」失真结论）；新增 `monthly_tasks` / `human_unit_cost_yuan` / `depreciation_years` / `takeover_rate` / `cache_hit_rate` 参数守卫与 JSON 白名单过滤；`doc-probe` 隔离损坏或加密 PDF 异常。
+- **`lj-industry-skill/scripts/gate.py` 快轨门禁对齐**：`PHASE_RE` 支持 `fast-track` / `fast-track-*`，可选键 `track` 校验枚举 `fast|full`；`SKILL.md` 将「Phase 不可跳过」明确限定为全轨纪律。
+- **`governance_pack.py` 消除假绿灯**：`validate_pack` 校验 `GOVERNANCE_MATRIX.md` 非空及关键锚点（`R0`/`R1`/`R2`/`R3`/`MCP`/`Computer Use`）、优雅捕获 JSON 解析失败、并校验全部阈值合法域。
+- **`stack_sync.py` 四处缺陷修复**：默认快照迁至 `LJ_STATE_DIR` / `~/.lj-skills/stack-snapshot.json`（不再污染源码目录与 `build-plugin.py verify`）；按是否存在自动化源键分流（`zhipu-glm` / `openclaw` 等无源键项统一提示人工核验）；正式消费 `pricing_key`（单次预载 litellm 定价表）；清华 PyPI 镜像改为标准 PEP 691 JSON Simple API。
+- **`scaffold_gen.py` 中文 slug 防碰撞与 ROI 实算**：纯中文工作流名按目录名 / `--slug` / `wf-<sha1前6位>` 生成唯一 kebab-case 名称；生成的 `baseline/calc_roi.py` 补齐 `--hourly-rate` 与 `--monthly-runs` 月/年化人工节省换算。
+- **`lj-efficiency-skill/SKILL.md` 清理过时表述**：移除第 3 行与第 299 行残留的「L4 只到工具清单 / 只有一则电商示例」旧描述。
+- **`audit.py` 同步上调覆盖下限**：`readiness_calc` 8、`governance_pack` 6、`scaffold_gen` 10、`stack_sync` 10。
+
 ## v2.12.0（2026-12-27）
 
 面向 2026 年底国内技术栈与企业落地现实，完成共享动态技术栈底座、`lj-efficiency-skill` 多宿主资产编译器与 `lj-industry-skill` 快慢双轨及治理验收包升级。

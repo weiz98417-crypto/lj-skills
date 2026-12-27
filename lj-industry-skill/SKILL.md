@@ -29,7 +29,7 @@ description: 行业 AI 场景诊断与落地方案：场景库有 10 个行业�
 
 ## 硬约束与状态管理
 
-**Phase 不可跳过。** 每个 Phase 完成后必须：
+**全轨模式 Phase 不可跳过；快轨模式在 `state-industry.json` 记 `"track": "fast"`、`current_phase` 用 `fast-track-done`（或 `fast-track-*`），同样走 `gate.py state` 校验。** 每个阶段完成后必须：
 1. 逐项打勾自检清单
 2. 把状态写入 `~/.lj-skills/state-industry.json`
 3. 结构复核靠 `python scripts/gate.py state`：按插件方式安装时这一步由 hook 在落盘前自动执行；只拷技能目录安装时没人替你查

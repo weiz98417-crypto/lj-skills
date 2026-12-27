@@ -325,13 +325,13 @@ def build(args):
     checks.append(Check("product_cli 自检", [py, "lj-product-skill/scripts/product_cli.py", "--selfcheck"],
                         min_coverage=2, note="日期过滤与完整 backbone 依赖图"))
     checks.append(Check("readiness_calc 自检", [py, "lj-industry-skill/scripts/readiness_calc.py", "--selfcheck"],
-                        min_coverage=6, note="数据探针、文档复杂度分类、加权评分与人民币单位经济"))
+                        min_coverage=8, note="数据探针、文档复杂度分类、加权评分、参数守卫与人民币单位经济"))
     checks.append(Check("governance_pack 自检", [py, "lj-industry-skill/scripts/governance_pack.py", "--selfcheck"],
-                        min_coverage=4, note="R0-R3 治理包、对抗 eval 与零越权反向校验"))
+                        min_coverage=6, note="R0-R3 治理包、空矩阵/荒谬阈值反向拦截、对抗 eval 与零越权"))
     checks.append(Check("scaffold_gen 自检", [py, "lj-efficiency-skill/scripts/scaffold_gen.py", "--selfcheck"],
-                        min_coverage=8, note="多宿主资产编译（agent/飞书/n8n/dify/python）"))
+                        min_coverage=10, note="多宿主资产编译、中文 slug 防碰撞与 ROI 换算"))
     checks.append(Check("动态技术栈同步自检", [py, "lj-tech-radar/scripts/stack_sync.py", "--selfcheck"],
-                        min_coverage=8, note="能力槽位目录、国内镜像生态、TTL 与出处守卫"))
+                        min_coverage=10, note="运行态快照分离、PEP 691、pricing_key 与人工核验分流"))
     checks.append(Check("radar 数据源离线自检", [py, "lj-tech-radar/scripts/data_sources.py", "selfcheck", "--offline"],
                         min_coverage=12, note="出处守卫、未接线渲染器与 scoped npm 编码"))
     checks.append(Check("eval 体系自洽", [py, "lj-skills/scripts/eval_consistency.py"],

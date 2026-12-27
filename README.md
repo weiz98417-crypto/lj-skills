@@ -1,4 +1,4 @@
-# lj-skills (v2.12.0)
+# lj-skills (v2.12.1)
 
 AI 与行业结合、AI 赋能求职的技能套件。
 

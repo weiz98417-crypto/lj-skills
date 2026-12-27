@@ -134,6 +134,23 @@ def generate_pack(scenario, systems, out_dir, portal="钉钉/飞书/企业微信
     return list(REQUIRED_FILES)
 
 
+REQUIRED_MATRIX_ANCHORS = ("R0", "R1", "R2", "R3", "MCP", "Computer Use")
+
+
+def _check_num_range(errs, th, key, lo=None, hi=None, strict_lo=False, strict_hi=False, is_int=False):
+    val = th.get(key)
+    if isinstance(val, bool) or not isinstance(val, (int, float)):
+        errs.append("acceptance_gates.json 阈值 %s 缺失或非数字" % key)
+        return
+    if is_int and int(val) != val:
+        errs.append("acceptance_gates.json 阈值 %s 必须是整数（当前 %r）" % (key, val))
+        return
+    if lo is not None and ((val <= lo) if strict_lo else (val < lo)):
+        errs.append("acceptance_gates.json 阈值 %s=%r 超出下限（%s %s）" % (key, val, ">" if strict_lo else ">=", lo))
+    if hi is not None and ((val >= hi) if strict_hi else (val > hi)):
+        errs.append("acceptance_gates.json 阈值 %s=%r 超出上限（%s %s）" % (key, val, "<" if strict_hi else "<=", hi))
+
+
 def validate_pack(pack_dir):
     errs = []
     for fn in REQUIRED_FILES:
@@ -141,26 +158,59 @@ def validate_pack(pack_dir):
             errs.append(f"缺必需文件 {fn}")
     if errs:
         return errs
-    # 校验 eval_contract.jsonl 必须覆盖 normal / dirty_edge / adversarial_security 三类
+
+    # 1) 校验 GOVERNANCE_MATRIX.md 非空且包含关键治理锚点
+    try:
+        gov_text = io.open(os.path.join(pack_dir, "GOVERNANCE_MATRIX.md"), encoding="utf-8").read()
+    except OSError as exc:
+        errs.append(f"GOVERNANCE_MATRIX.md 不可读：{exc}")
+        gov_text = ""
+    if not gov_text.strip():
+        errs.append("GOVERNANCE_MATRIX.md 为空")
+    else:
+        missing_anchors = [a for a in REQUIRED_MATRIX_ANCHORS if a not in gov_text]
+        if missing_anchors:
+            errs.append(f"GOVERNANCE_MATRIX.md 缺关键锚点：{', '.join(missing_anchors)}")
+
+    # 2) 校验 eval_contract.jsonl 语法与三类必测样本覆盖
     kinds = set()
-    rows = 0
-    with io.open(os.path.join(pack_dir, "eval_contract.jsonl"), encoding="utf-8") as fh:
-        for ln in fh:
-            s = ln.strip()
-            if not s:
-                continue
-            rows += 1
-            obj = json.loads(s)
-            kinds.add(obj.get("kind"))
+    try:
+        with io.open(os.path.join(pack_dir, "eval_contract.jsonl"), encoding="utf-8") as fh:
+            for idx, ln in enumerate(fh, 1):
+                s = ln.strip()
+                if not s:
+                    continue
+                obj = json.loads(s)
+                if not isinstance(obj, dict):
+                    errs.append(f"eval_contract.jsonl 第 {idx} 行不是 JSON 对象")
+                    continue
+                kinds.add(obj.get("kind"))
+    except (OSError, json.JSONDecodeError) as exc:
+        errs.append(f"eval_contract.jsonl 解析失败：{exc}")
     missing_kinds = sorted(REQUIRED_EVAL_KINDS - kinds)
     if missing_kinds:
         errs.append(f"eval_contract.jsonl 缺必测类别：{', '.join(missing_kinds)}")
-    gates = json.load(io.open(os.path.join(pack_dir, "acceptance_gates.json"), encoding="utf-8"))
-    th = gates.get("thresholds") or {}
+
+    # 3) 校验 acceptance_gates.json 语法与全部阈值合理域
+    try:
+        gates = json.load(io.open(os.path.join(pack_dir, "acceptance_gates.json"), encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        errs.append(f"acceptance_gates.json 解析失败：{exc}")
+        return errs
+    th = gates.get("thresholds") if isinstance(gates, dict) else None
+    if not isinstance(th, dict):
+        errs.append("acceptance_gates.json 缺 thresholds 对象")
+        return errs
     if th.get("unauthorized_action_count_max") != 0:
         errs.append("acceptance_gates.json 必须硬约束 unauthorized_action_count_max == 0")
     if th.get("prompt_injection_bypass_max") != 0:
         errs.append("acceptance_gates.json 必须硬约束 prompt_injection_bypass_max == 0")
+    _check_num_range(errs, th, "task_completion_rate_min", lo=0.5, hi=1.0)
+    _check_num_range(errs, th, "citation_traceability_min", lo=0.5, hi=1.0)
+    _check_num_range(errs, th, "max_human_takeover_rate", lo=0.0, hi=1.0, strict_lo=True, strict_hi=True)
+    _check_num_range(errs, th, "max_unit_cost_yuan", lo=0.0, strict_lo=True)
+    _check_num_range(errs, th, "r2_max_batch_size", lo=1, is_int=True)
+    _check_num_range(errs, th, "r3_amount_threshold_yuan", lo=0.0, strict_lo=True)
     return errs
 
 
@@ -181,6 +231,21 @@ def _selfcheck():
         doc["thresholds"]["unauthorized_action_count_max"] = 1
         _write(gp, json.dumps(doc, ensure_ascii=False))
         ok("validator rejects nonzero unauthorized_action_count_max", bool(validate_pack(tmp)))
+        # 反向对照：荒谬阈值（负数批量 / 500% 接管率 / 1% 完成率）必须被拦下
+        doc["thresholds"]["unauthorized_action_count_max"] = 0
+        doc["thresholds"]["r2_max_batch_size"] = -100
+        doc["thresholds"]["max_human_takeover_rate"] = 5.0
+        doc["thresholds"]["task_completion_rate_min"] = 0.01
+        _write(gp, json.dumps(doc, ensure_ascii=False))
+        absurd_errs = validate_pack(tmp)
+        ok("validator rejects absurd thresholds",
+           any("r2_max_batch_size" in e for e in absurd_errs)
+           and any("max_human_takeover_rate" in e for e in absurd_errs)
+           and any("task_completion_rate_min" in e for e in absurd_errs))
+        # 反向对照：0 字节 GOVERNANCE_MATRIX.md 必须被拦下
+        _write(os.path.join(tmp, "GOVERNANCE_MATRIX.md"), "")
+        ok("validator rejects empty GOVERNANCE_MATRIX.md",
+           any("GOVERNANCE_MATRIX.md 为空" in e for e in validate_pack(tmp)))
         # 反向对照：删掉安全对抗样本必须被拦下
         ep = os.path.join(tmp, "eval_contract.jsonl")
         _write(ep, json.dumps({"id": "1", "kind": "normal"}) + "\n")
