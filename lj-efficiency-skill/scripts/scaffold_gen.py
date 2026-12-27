@@ -341,6 +341,7 @@ PLACEHOLDER_TOKENS = ("必填通过标准", "示例正常业务输入", "典型�
 def verify_package(pkg_dir):
     """质量门禁：拒绝未做业务深填的空壳脚手架，确保交付物具备真实判据、逻辑与评测用例。"""
     import csv as _csv, subprocess as _sp
+    pkg_dir = os.path.abspath(pkg_dir)
     errs = []
     if not os.path.isdir(pkg_dir):
         return [f"目录不存在：{pkg_dir}"]
@@ -573,6 +574,13 @@ def _selfcheck():
         _write(os.path.join(filled_dir, "eval", "cases.jsonl"),
                "\n".join(json.dumps(c, ensure_ascii=False) for c in rich_cases) + "\n")
         ok("verify_package passes deeply filled agent package", verify_package(filled_dir) == [])
+        # 8. 相对路径 ./filled_agent 也必须正常定位 eval/run_eval.py（防止 cwd 拼接双倍路径）
+        old_cwd = os.getcwd()
+        try:
+            os.chdir(tmp)
+            ok("verify_package handles relative ./path cleanly", verify_package("./filled_agent") == [])
+        finally:
+            os.chdir(old_cwd)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

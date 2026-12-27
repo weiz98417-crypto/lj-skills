@@ -1,5 +1,13 @@
 # lj-skills 更新日志
 
+## v2.13.1（2026-12-27）
+
+修正 `scaffold_gen.py verify` 在传入相对路径 `./<目录>` 时的路径双拼缺陷。
+
+### 修复
+
+- **`verify_package` 入口规范化 `os.path.abspath(pkg_dir)`**：避免 `os.path.join(pkg_dir, 'eval', 'run_eval.py')` 与 `cwd=pkg_dir` 拼接出 `./pkg/pkg/eval/run_eval.py`；自检补入相对路径 `./filled_agent` 回归用例。
+
 ## v2.13.0（2026-12-27）
 
 面向 2026 年底国内企业真实上线质量标准，补齐资产包质量门禁、GitHub 限流降级通道、净收益口径分级与国内安全合规硬条款。
