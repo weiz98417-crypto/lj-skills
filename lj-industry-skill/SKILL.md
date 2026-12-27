@@ -22,6 +22,11 @@ description: 行业 AI 场景诊断与落地方案：场景库有 10 个行业�
 > 三个都探不到时，把**本技能目录的父目录**当作 `$SUITE_ROOT`——开发树里七个目录就是并列关系（技能还没安装、直接在源码目录里跑时就属于这种）。
 > 连父目录下也没有 `lj-skills/` 才是真的没装齐：直接说明缺哪一块，不要凭记忆接着往下写。
 
+## 双轨入口（按用户目标二选一）
+
+- **快轨（单场景极速落地，15–20 分钟）**：适合一线业务总监与中小企业锁定单个高频流程破局。直奔：① P&L 瓶颈传导检验（提速后是否转移成下游瓶颈，能否落到降本/增收/减错）→ ② 数据与文档实测探针（`python scripts/readiness_calc.py probe|doc-probe`）→ ③ 单位经济账（`readiness_calc.py unit-econ` 算人民币单任务成本、接管率红线与公有云/一体机摊销临界点）→ ④ 国内三端协同入口（钉钉/飞书/企微）与部署/信创形态选型（查 `stack_sync.py query`）→ ⑤ 生成 R0–R3 权限、MCP 审计、Computer Use 禁区与 Eval 准入契约包（`python scripts/governance_pack.py generate`）+ 72 小时验证清单。
+- **全轨（企业级完整规划与立项）**：按下方 Phase 0 → Phase 6 完整推进，完成后走 `handoff.py` 无损交接给 `lj-proposal-skill` 出上会 PDF。纯对外新 AI 产品构想请引流 `lj-product-skill`。
+
 ## 硬约束与状态管理
 
 **Phase 不可跳过。** 每个 Phase 完成后必须：
@@ -490,7 +495,7 @@ Read `references/signals.md#踩坑信号` — fire these immediately when detect
 Read `references/cases.md` for the full case library (3 positive + 3 negative cases). Key lesson: data readiness > model quality. Bad data kills AI projects regardless of how good the model is.
 
 > 需要**带企业名+可回访出处的国内同行案例**（`cases.md` 是匿名叙事，撑不住"同行对标带来源 URL+日期"这类要求）时，取 `references/cases-official-samples.md`——工信部 zjtx 官方"细分行业转型实践样本"蒸馏层，每条带 PDF 页码/发布方/编制时间/访问日期/source_type；⚠ 该层几乎全是制造业细分、效果为企业自报，**单企业样本不可当行业平均**，非制造行业无此素材（见其 E 节盲区与 `references/ATTRIBUTION.md`）。
-> 这一层已经拆成一行一条的知识原子：`references/user-knowledge-base/atoms-official-samples.jsonl`（条数以该文件为准，可用 `python scripts/gate.py atoms` 现查；检索统一走 `python scripts/gate.py query search --q "<关键词>" --limit 5` + `get --id <id> --full`；数据就绪度探针与加权评分/TCO 计算走 `python scripts/readiness_calc.py probe|score`；id 形如 `zjtx-a01`，字段含效果原话、能不能当行业基准、复核日与失效条件）。给案例时引原子 id，别手改那份文件——改了就用 `python scripts/distill_atoms.py` 重生成、`python scripts/validate_atoms.py` 复核（逐字回指、缺字段、把单企业当行业基准三类都会被打回）。
+> 这一层已经拆成一行一条的知识原子：`references/user-knowledge-base/atoms-official-samples.jsonl`（条数以该文件为准，可用 `python scripts/gate.py atoms` 现查；检索统一走 `python scripts/gate.py query search --q "<关键词>" --limit 5` + `get --id <id> --full`；数据/PDF 探针、加权评分与人民币单位经济测算走 `python scripts/readiness_calc.py probe|doc-probe|score|unit-econ`；R0–R3 权限矩阵、MCP 审计、Computer Use 禁区与生产准入 Eval 契约包走 `python scripts/governance_pack.py generate|validate`；动态技术栈与国内三端/一体机选型走 `python $SUITE_ROOT/lj-tech-radar/scripts/stack_sync.py query|refresh|record`；id 形如 `zjtx-a01`，字段含效果原话、能不能当行业基准、复核日与失效条件）。给案例时引原子 id，别手改那份文件——改了就用 `python scripts/distill_atoms.py` 重生成、`python scripts/validate_atoms.py` 复核（逐字回指、缺字段、把单企业当行业基准三类都会被打回）。
 > 用不上这一层时，判断照样要下到底。本层没有对口素材（非制造业细分、或该行业在 E 节盲区里）不是弃权理由：先一句写明"这一层没有你所在行业的国内同行样本"，然后按你自己给的排序口径（数据可得性、单环节耗时、上线可验证性）把"先动哪一段"定下来并给两三条理由，末了说清这一段不靠任何同行数字撑着。**不许把"先动哪个环节"回抛成给使用者的提问，也不许只答"信息不足/暂缓"**——那等于把带素材带来的义务当成了免责条款。
 > 引邻近行业的条目时必须当场划界：一句话写明"这是〈别的行业〉的口径、不是你这一行的同行案例，它只支撑〈工艺或环节相邻的那一点〉，不支撑「同行都在这么干」"。同一份来源里有多家企业、多个环节时（例如同一行业文件里既有质量追溯也有仓储物流），标记与被引句必须同企业、同环节——号是真的但配错了企业，比不引更糟。
 

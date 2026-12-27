@@ -1,10 +1,10 @@
-# lj-skills · AI 提效与落地技能套件 v2.11.0
+# lj-skills · AI 提效与落地技能套件 v2.12.0
 
 > 不知道自己行业该做什么 AI？先做诊断，再出方案，最后写一页纸给领导批——全在这套工具里。
 > 今天做到一半，明天 `/lj-restore` 接着做。
 > 用户求职：简历一条龙 + 面试教练,`/lj-career`。
 >
-> **现状 v2.11.0**：单进程声明式机械门禁（`lj-gate.py` 内存路由 + 按需载入，修复 Windows `lj-gate.cmd` 回退与 `proposal` 大小写绕过）· 零依赖两段式原子检索层（`atoms_query.py`，接入 `proposal` / `industry` / `efficiency` / `career` 的 `gate.py query`，兼容 `industry` 私有 `atoms.jsonl` 与去重分位统计）· 跨线交接契约（`handoff.py`）· 雷达多源并发取数（`data_sources.py github|pypi|npm|batch`）· 确定性计算与交付脚本（`roi_calc.py` / `export_pdf.py` / `resume_qa.py` / `retry_scheduler.py` / `product_cli.py` / `readiness_calc.py` / `scaffold_gen.py` / `anti-escape`）· 参照完整性线性索引（`refcheck.py`）· 并发全套体检（`audit.py`，33 项秒级完成）· 官方技能规范对照（`spec_lint.py`）· 措辞规则进数据（`prose_lint.py`）· 死链行内豁免 · 双臂评测交付物命名契约 · Session 隔离 · 跨运行时安装（`$SUITE_ROOT` 约定，见 `docs/INSTALL.md`）
+> **现状 v2.12.0**：动态技术栈同步底座（`lj-tech-radar/stack-catalog.json` + `stack_sync.py`，国内镜像回退与闭源生态记录）· `lj-efficiency-skill` 多宿主资产编译器（`scaffold_gen.py compile`，覆盖本地 Agent/Python 与飞书/钉钉/扣子/Dify/n8n）· `lj-industry-skill` 快慢双轨 + 人民币单位经济与 PDF 复杂度探针（`readiness_calc.py unit-econ|doc-probe`）+ R0–R3 治理与 Eval 签收包（`governance_pack.py`）· 单进程声明式机械门禁（`lj-gate.py`，修复 Windows 回退与 `proposal` 大小写绕过）· 零依赖两段式原子检索层（`atoms_query.py`）· 跨线交接契约（`handoff.py`）· 雷达多源并发取数（`data_sources.py`）· 确定性计算与交付脚本（`roi_calc.py` / `export_pdf.py` / `resume_qa.py` / `retry_scheduler.py` / `product_cli.py` / `anti-escape`）· 参照完整性线性索引（`refcheck.py`）· 并发全套体检（`audit.py`，35 项秒级完成）· 官方技能规范对照（`spec_lint.py`）· 措辞规则进数据（`prose_lint.py`）· 跨运行时安装（`$SUITE_ROOT` 约定，见 `docs/INSTALL.md`）
 
 ---
 

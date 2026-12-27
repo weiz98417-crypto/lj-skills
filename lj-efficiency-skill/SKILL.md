@@ -282,15 +282,19 @@ jq '.checkpoints_passed += ["workflow_diagnosed"] | .current_phase = "phase-2"' 
 
 ## Phase 2：架构方案设计（1-2 轮核心输出）
 
-### 五级架构层级
+### 五级架构层级（2026+ 执行闭环分层）
 
-| 层级 | 名称 | 核心问题 | 典型工具栈 | 投入门槛 |
-|------|------|---------|-----------|---------|
-| **L1** | 单点增强 | "每个工具都变聪明一点" | Claude Code, Cursor, Notion AI, Raycast AI | 极低，安装即用 |
-| **L2** | 工作流自动化 | "让多个工具自动协作" | n8n, Make, Zapier, Coze | 低，可视化配置 |
-| **L3** | 个人知识系统 | "我的知识可以被AI检索" | Obsidian+RAG, Memos, AnythingLLM | 中，需配置 |
-| **L4** | Agent工作流 | "AI自主完成多步骤任务" | Dify, Coze, LangChain, CrewAI | 中高，需设计 |
-| **L5** | 组织级系统 | "整个团队的AI基础设施" | Dify企业版, 私有化RAG, RPA+AI | 高，需开发 |
+| 层级 | 名称 | 核心问题 | 对应动态槽位（查 `lj-tech-radar/scripts/stack_sync.py`） | 投入门槛 |
+|------|------|---------|------------------------------------------------------|---------|
+| **L1** | 嵌入式单点增强 | "把 AI 塞进每天已打开的办公/IDE 工具里" | 办公套件/IDE 内置能力 | 极低，即开即用 |
+| **L2** | 确定性管道 + AI 节点 | "80% 规则走确定性代码/公式，20% 语义走小模型" | `workflow_agent_orchestration` / `domestic_collab_portal` | 低，可审计 |
+| **L3** | 活态知识与技能资产化 | "SOP 固化为跨智能体 `SKILL.md`，复杂文档可回源" | `local_agent_harness` / `doc_parsing_rag` | 中，沉淀资产 |
+| **L4** | 受控自主执行 Harness | "打通本地与跨系统执行（MCP 优先 + Computer Use 兜底 + 审批门）" | `local_agent_harness` + `legacy_gui_fallback` | 中高，需权限边界 |
+| **L5** | 组织级多智能体协同与治理 | "把个人碎时间传导进部门 SLA 与利润表，纳管 Shadow AI" | `domestic_collab_portal` + `private_xinchuang_appliance` | 高，需组织治理 |
+
+**确定性代码 vs. AI 节点强制拆分**：进架构设计前，逐环节标出「确定性代码/公式（0 Token、0 幻觉）」「廉价快模型（分类/抽取）」「主力模型（草稿生成）」「人工拍板（对外/资金/覆盖）」，绝不把 30 行脚本能干完的活全塞给大模型。
+
+**动态技术栈查询（禁止照抄静态过时清单）**：`references/tech-stack-guide.md` 只存慢变量槽位与判据；具体工具活态、版本号与国内闭源检索式一律先跑 `python $SUITE_ROOT/lj-tech-radar/scripts/stack_sync.py query --slot all`（过期可 `refresh` 或实时检索后 `record`）。
 
 **这一节的兑现深度**：L1 到 L3 在 `references/implementation-templates.md` 里有成套实施方案模板（含步骤与工具配置）；L4 只有一则电商示例的工具清单；L5 有模板H，拿中国三峡集团招标投标领域 AI 建设的两份公开采购公示当一手参照，能谈报价按什么口径报、计划服务期怎么写、规则库与案例库与专家评估与既有文件格式改造这四件组织前提为什么要单列〔wfai-l01〕〔wfai-l02〕。但那个样本只覆盖招标投标一个业务域，不是全集团中台，且两份公示都没有组件级技术栈、配套服务金额与任何效果读数——使用者问到 L5 的预算区间、周期基准或 ROI 时，仍然给不出可抄的数字，只能走实时检索找同类公示，检索不到就写【未核验·估算】。L5 组件表在 `references/tech-stack-guide.md`，费用一列全写「企业定价」，只当选型起点。
 
@@ -428,7 +432,7 @@ jq '.checkpoints_passed += ["implementation_planned"]' \
 - `references/tech-stack-guide.md`：工具清单（**搜索起点，非推荐清单**）
 - `references/workflow-ai-samples.md`：厂商官方定价页与文档的素材层（原子条目的原文在这里，含使用纪律与已知盲区）
 - `references/output-templates.md`：诊断报告与架构方案两份样板（字段名与闸口对齐）；出稿前读
-- `references/atoms-workflow-ai.jsonl`：上面那层拆成的知识原子，一行一条。检索统一走 `python scripts/gate.py query search --q "<关键词>" --limit 5`（自动标记过期项）；生成 L2/L3 起步原型走 `python scripts/scaffold_gen.py --target n8n|dify|python --name "<流程名>"`；每条带原文原话、发布方、可回访链接、访问日期、能不能当行业基准、失效条件；引用要标编号，复核走 `python scripts/gate.py atoms`
+- `references/atoms-workflow-ai.jsonl`：上面那层拆成的知识原子，一行一条。检索统一走 `python scripts/gate.py query search --q "<关键词>" --limit 5`（自动标记过期项）；**按用户真实宿主直接编译可运行交付包**走 `python scripts/scaffold_gen.py compile --name "<流程名>" --host agent|feishu|dingtalk|coze|dify|n8n|python --out <目录> --steps "<步骤1,步骤2>"`（本地 Agent 宿主直接出 `SKILL.md` + 确定性脚本 + MCP 模板 + 自动 Eval + 基线追踪器；国内办公宿主出平台配置蓝图 + Excel 评测/基线表）；每条原子带原文原话、发布方、可回访链接、访问日期、能不能当行业基准、失效条件；引用要标编号，复核走 `python scripts/gate.py atoms`
 - `references/implementation-templates.md`：各层级实施模板
 - `references/workflow-templates.md`：岗位工作流模板库
 - `references/case-studies/index.md`：16个真实落地案例

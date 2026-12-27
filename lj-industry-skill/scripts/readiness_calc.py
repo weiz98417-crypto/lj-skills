@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""readiness_calc.py — lj-industry-skill 确定性数据探针与场景评分/TCO 计算器（零依赖）。
+"""readiness_calc.py — lj-industry-skill 确定性数据/文档探针、场景评分与人民币单位经济计算器（零依赖）。
 
-用法:
-  python scripts/readiness_calc.py probe <data.csv|data.json> [--pk col] [--max-rows 50000]
-  python scripts/readiness_calc.py score <scenarios.json>
-  python scripts/readiness_calc.py --selfcheck
+模式：
+  probe <data.csv|data.json> [--pk col]               结构化数据完整性与重复率探针
+  doc-probe <file.pdf|dir> [--max-pages 30]           PDF/文档扫描页比例与复杂版面探针（判断是否须上 RAGFlow）
+  score <scenarios.json>                              Phase 4 确定性加权场景评分与 TCO 汇总
+  unit-econ [--input cfg.json | CLI flags]            人民币单任务单位经济模型：公有云分层 API vs 私有化/一体机固定摊销 + 盈亏平衡接管率红线
+  --selfcheck                                         离线自检
 """
 
 import argparse
@@ -33,9 +35,8 @@ def _emit(text):
 
 def probe_records(rows, pk_col=""):
     if not rows:
-        return {"rows": 0, "columns": 0, "readiness_grade": "D", "summary": "空数据集，无法评估就绪度"}
-    cols = []
-    seen_c = set()
+        return {"rows": 0, "columns": 0, "readiness_grade_data_only": "D", "summary": "空数据集，无法评估就绪度"}
+    cols, seen_c = [], set()
     for r in rows:
         if isinstance(r, dict):
             for k in r:
@@ -47,9 +48,7 @@ def probe_records(rows, pk_col=""):
     total_cells = n * max(1, len(cols))
     total_missing = 0
     for c in cols:
-        miss = 0
-        vals = set()
-        num_ok = 0
+        miss, vals, num_ok = 0, set(), 0
         for r in rows:
             v = "" if not isinstance(r, dict) else str(r.get(c, "") if r.get(c) is not None else "").strip()
             if v.lower() in EMPTY_TOKENS:
@@ -75,7 +74,6 @@ def probe_records(rows, pk_col=""):
         pk_vals = [str(r.get(pk_col, "")).strip() for r in rows if isinstance(r, dict)]
         pk_dup_rate = round(1.0 - len(set(pk_vals)) / float(max(1, len(pk_vals))), 4)
 
-    # 简单透明的客观档位映射（供 Phase 3 就绪度举证，替代纯口述估算）
     if n >= 1000 and miss_rate < 0.05 and (pk_dup_rate is None or pk_dup_rate < 0.01):
         grade = "A"
     elif n >= 200 and miss_rate < 0.15 and (pk_dup_rate is None or pk_dup_rate < 0.05):
@@ -85,19 +83,14 @@ def probe_records(rows, pk_col=""):
     else:
         grade = "D"
     return {
-        "rows": n,
-        "columns": len(cols),
-        "overall_missing_rate": miss_rate,
-        "pk_column": pk_col or None,
-        "pk_duplicate_rate": pk_dup_rate,
-        "readiness_grade_data_only": grade,
-        "column_stats": col_stats[:30],
+        "rows": n, "columns": len(cols), "overall_missing_rate": miss_rate,
+        "pk_column": pk_col or None, "pk_duplicate_rate": pk_dup_rate,
+        "readiness_grade_data_only": grade, "column_stats": col_stats[:30],
         "caveat": "仅衡量数据完整性与规模，不替代业务流程/组织/合规就绪度评估。",
     }
 
 
 def score_scenarios(cfg):
-    """输入 {"weights": {dim: w}, "scenarios": [{"name": ..., "scores": {dim: 1..5}, "tco_wan": {...}}]}。"""
     weights = cfg.get("weights") or {}
     w_sum = sum(float(v) for v in weights.values())
     if w_sum <= 0:
@@ -120,7 +113,165 @@ def score_scenarios(cfg):
             "ranked_scenarios": out}
 
 
+def calculate_unit_economics(
+    monthly_tasks,
+    human_unit_cost_yuan,
+    avg_input_tokens=4000,
+    avg_output_tokens=800,
+    avg_steps=3.0,
+    cache_hit_rate=0.5,
+    fast_ratio=0.7,
+    main_ratio=0.25,
+    reason_ratio=0.05,
+    fast_in_per_m=0.5,
+    fast_out_per_m=1.5,
+    main_in_per_m=2.0,
+    main_out_per_m=8.0,
+    reason_in_per_m=4.0,
+    reason_out_per_m=16.0,
+    takeover_rate=0.15,
+    takeover_cost_yuan=None,
+    appliance_capex_wan=60.0,
+    depreciation_years=3.0,
+    appliance_monthly_ops_yuan=8000.0,
+):
+    """人民币单任务单位经济模型：公有云分层 API vs 私有化/一体机固定摊销 + 盈亏平衡接管率。"""
+    tasks = max(1.0, float(monthly_tasks))
+    human_c = float(human_unit_cost_yuan)
+    tk_cost = float(takeover_cost_yuan) if takeover_cost_yuan is not None else round(human_c * 0.8, 2)
+    r_sum = max(1e-9, float(fast_ratio) + float(main_ratio) + float(reason_ratio))
+    rf, rm, rr = fast_ratio / r_sum, main_ratio / r_sum, reason_ratio / r_sum
+
+    # 加权每百万 token 输入/输出单价（人民币元）
+    blended_in_per_m = rf * fast_in_per_m + rm * main_in_per_m + rr * reason_in_per_m
+    blended_out_per_m = rf * fast_out_per_m + rm * main_out_per_m + rr * reason_out_per_m
+    # Prompt Caching 命中部分按 25% 计费（国产主流缓存折价近似口径）
+    eff_in_factor = (1.0 - float(cache_hit_rate)) + float(cache_hit_rate) * 0.25
+    api_token_cost = (
+        (float(avg_input_tokens) * float(avg_steps) * eff_in_factor / 1_000_000.0) * blended_in_per_m
+        + (float(avg_output_tokens) * float(avg_steps) / 1_000_000.0) * blended_out_per_m
+    )
+    api_token_cost = round(api_token_cost, 4)
+
+    takeover_expected = round(float(takeover_rate) * tk_cost, 4)
+    cloud_unit = round(api_token_cost + takeover_expected, 4)
+
+    # 私有化/国产一体机月固定成本（折旧 + 电费/运维）
+    onprem_monthly_fixed = round(float(appliance_capex_wan) * 10000.0 / (float(depreciation_years) * 12.0)
+                                 + float(appliance_monthly_ops_yuan), 2)
+    onprem_fixed_per_task = round(onprem_monthly_fixed / tasks, 4)
+    onprem_unit = round(onprem_fixed_per_task + takeover_expected, 4)
+
+    # 临界月任务量：当 月任务量 > N 时，私有化固定摊销 < 公有云 API 费用
+    breakeven_tasks_onprem = (int(onprem_monthly_fixed / api_token_cost) + 1) if api_token_cost > 0 else None
+
+    # 盈亏平衡人工接管率红线：cloud_unit <= human_c ⇔ takeover_rate <= (human_c - api_token_cost) / tk_cost
+    if tk_cost > 0:
+        max_tk_cloud = round(max(0.0, min(1.0, (human_c - api_token_cost) / tk_cost)), 4)
+        max_tk_onprem = round(max(0.0, min(1.0, (human_c - onprem_fixed_per_task) / tk_cost)), 4)
+    else:
+        max_tk_cloud, max_tk_onprem = 1.0, 1.0
+
+    rec = ("公有云分层 API 更划算（当前月任务量低于私有化摊销临界点）"
+           if (breakeven_tasks_onprem is None or tasks < breakeven_tasks_onprem)
+           else "私有化/国产一体机单位成本更低（月任务量已超过固定摊销临界点）")
+    if cloud_unit >= human_c and onprem_unit >= human_c:
+        rec = "警告：按当前接管率与成本结构，公有云与私有化均高于原人工单件成本，须先降接管率或改写流程"
+
+    return {
+        "currency": "CNY(元)",
+        "monthly_tasks": int(tasks),
+        "human_unit_cost_yuan": human_c,
+        "cloud_api_model": {
+            "blended_in_yuan_per_m": round(blended_in_per_m, 3),
+            "blended_out_yuan_per_m": round(blended_out_per_m, 3),
+            "ai_token_cost_yuan": api_token_cost,
+            "takeover_expected_yuan": takeover_expected,
+            "total_unit_cost_yuan": cloud_unit,
+            "monthly_total_yuan": round(cloud_unit * tasks, 2),
+            "savings_vs_human_pct": round((human_c - cloud_unit) / human_c * 100.0, 1) if human_c > 0 else None,
+            "max_takeover_rate_breakeven": max_tk_cloud,
+        },
+        "onprem_appliance_model": {
+            "appliance_capex_wan": float(appliance_capex_wan),
+            "depreciation_years": float(depreciation_years),
+            "monthly_fixed_yuan": onprem_monthly_fixed,
+            "fixed_cost_per_task_yuan": onprem_fixed_per_task,
+            "takeover_expected_yuan": takeover_expected,
+            "total_unit_cost_yuan": onprem_unit,
+            "monthly_total_yuan": round(onprem_unit * tasks, 2),
+            "savings_vs_human_pct": round((human_c - onprem_unit) / human_c * 100.0, 1) if human_c > 0 else None,
+            "max_takeover_rate_breakeven": max_tk_onprem,
+        },
+        "breakeven_monthly_tasks_onprem_vs_cloud": breakeven_tasks_onprem,
+        "recommendation": rec,
+        "caveat": "价格参数须以当期实查人民币口径或采购报价为准；强合规数据不出域场景须以合规红线优先于纯单价。",
+    }
+
+
+def classify_doc_complexity(scanned_ratio, complex_layout_ratio):
+    """基于扫描页占比与表格/图形密集页占比，客观判定知识库解析选型。"""
+    if scanned_ratio >= 0.25 or complex_layout_ratio >= 0.35:
+        return "high_complexity", "建议采用 RAGFlow 等深度版面解析 + OCR 引擎（普通文本切块会严重丢失表格与扫描件信息）"
+    if scanned_ratio >= 0.05 or complex_layout_ratio >= 0.15:
+        return "medium_complexity", "建议混合解析（纯文本走常规切块，扫描页/跨页表走深度版面解析）"
+    return "low_complexity", "纯文本结构良好，轻量混合检索（BM25 + 向量 + 标题切段）即可胜任"
+
+
+def probe_pdf_docs(target_path, max_pages=30):
+    try:
+        import fitz  # PyMuPDF
+    except ImportError:
+        return {"available": False, "error": "未安装 PyMuPDF，无法执行 PDF 版面探针"}
+    pdf_files = []
+    if os.path.isfile(target_path) and target_path.lower().endswith(".pdf"):
+        pdf_files = [target_path]
+    elif os.path.isdir(target_path):
+        for dp, _dns, fns in os.walk(target_path):
+            for fn in sorted(fns):
+                if fn.lower().endswith(".pdf"):
+                    pdf_files.append(os.path.join(dp, fn))
+    if not pdf_files:
+        return {"available": True, "files": 0, "error": "未找到 PDF 样本文件"}
+
+    total_pages, scanned_pages, complex_pages, total_chars = 0, 0, 0, 0
+    for fp in pdf_files:
+        doc = fitz.open(fp)
+        try:
+            for i in range(min(len(doc), max_pages)):
+                page = doc[i]
+                txt = (page.get_text("text") or "").strip()
+                imgs = page.get_images(full=False)
+                drawings = page.get_drawings()
+                total_pages += 1
+                total_chars += len(txt)
+                if len(txt) < 40 and len(imgs) >= 1:
+                    scanned_pages += 1
+                if len(drawings) >= 25 or len(imgs) >= 3:
+                    complex_pages += 1
+        finally:
+            doc.close()
+
+    scanned_ratio = round(scanned_pages / float(max(1, total_pages)), 3)
+    complex_ratio = round(complex_pages / float(max(1, total_pages)), 3)
+    level, advice = classify_doc_complexity(scanned_ratio, complex_ratio)
+    return {
+        "available": True,
+        "files_scanned": len(pdf_files),
+        "pages_sampled": total_pages,
+        "avg_chars_per_page": round(total_chars / float(max(1, total_pages)), 1),
+        "scanned_page_ratio": scanned_ratio,
+        "complex_layout_ratio": complex_ratio,
+        "complexity_level": level,
+        "parsing_recommendation": advice,
+    }
+
+
 def _selfcheck():
+    checks = []
+    def ok(name, cond):
+        checks.append((name, bool(cond)))
+
     rows = [{"id": str(i), "amt": str(i * 10), "note": "" if i % 10 == 0 else "ok"} for i in range(250)]
     pr = probe_records(rows, pk_col="id")
     sc = score_scenarios({
@@ -130,18 +281,34 @@ def _selfcheck():
             {"name": "自动排产", "scores": {"value": 5, "feasibility": 2, "data": 2}, "tco_wan": {"gpu": 20, "impl": 40}},
         ],
     })
-    ok = (pr["readiness_grade_data_only"] == "B" and pr["pk_duplicate_rate"] == 0.0
-          and sc["ranked_scenarios"][0]["name"] == "客服问答"
-          and sc["ranked_scenarios"][0]["tco_total_wan"] == 8.0)
-    _emit("[readiness-calc-selfcheck] checks=2 misses=%d" % (0 if ok else 1))
-    return 0 if ok else 1
+    ok("CSV probe grade B + 0 dup", pr["readiness_grade_data_only"] == "B" and pr["pk_duplicate_rate"] == 0.0)
+    ok("scenario scorer ranks correctly", sc["ranked_scenarios"][0]["name"] == "客服问答" and sc["ranked_scenarios"][0]["tco_total_wan"] == 8.0)
+
+    ue = calculate_unit_economics(monthly_tasks=5000, human_unit_cost_yuan=15.0,
+                                  appliance_capex_wan=60.0, depreciation_years=3.0,
+                                  appliance_monthly_ops_yuan=8000.0, takeover_rate=0.15)
+    ok("unit-econ low volume favors cloud over appliance",
+       ue["cloud_api_model"]["total_unit_cost_yuan"] < ue["onprem_appliance_model"]["total_unit_cost_yuan"])
+    ok("unit-econ breakeven monthly tasks positive", (ue["breakeven_monthly_tasks_onprem_vs_cloud"] or 0) > 100000)
+    ok("unit-econ high takeover rate flagged",
+       "警告" in calculate_unit_economics(monthly_tasks=1000, human_unit_cost_yuan=5.0,
+                                          takeover_rate=0.95, takeover_cost_yuan=6.0)["recommendation"])
+    ok("doc complexity classifier",
+       classify_doc_complexity(0.4, 0.1)[0] == "high_complexity"
+       and classify_doc_complexity(0.0, 0.05)[0] == "low_complexity")
+
+    misses = [n for n, passed in checks if not passed]
+    _emit("[readiness-calc-selfcheck] checks=%d misses=%d" % (len(checks), len(misses)))
+    for m in misses:
+        _emit("  FAIL %s" % m)
+    return 1 if misses else 0
 
 
 def main(argv=None):
     args_in = list(sys.argv[1:] if argv is None else argv)
     if "--selfcheck" in args_in:
         return _selfcheck()
-    ap = argparse.ArgumentParser(description="lj-industry-skill 数据探针与场景评分计算器")
+    ap = argparse.ArgumentParser(description="lj-industry-skill 数据/文档探针、评分与人民币单位经济计算器")
     sub = ap.add_subparsers(dest="cmd")
 
     p_pr = sub.add_parser("probe")
@@ -149,8 +316,24 @@ def main(argv=None):
     p_pr.add_argument("--pk", default="")
     p_pr.add_argument("--max-rows", type=int, default=50000)
 
+    p_dp = sub.add_parser("doc-probe")
+    p_dp.add_argument("path")
+    p_dp.add_argument("--max-pages", type=int, default=30)
+
     p_sc = sub.add_parser("score")
     p_sc.add_argument("path")
+
+    p_ue = sub.add_parser("unit-econ")
+    p_ue.add_argument("--input", default="", help="JSON 参数文件")
+    p_ue.add_argument("--monthly-tasks", type=int, default=10000)
+    p_ue.add_argument("--human-unit-cost", type=float, default=12.0, help="原人工单件成本（人民币元）")
+    p_ue.add_argument("--takeover-rate", type=float, default=0.15, help="人工接管率 0~1")
+    p_ue.add_argument("--appliance-capex-wan", type=float, default=60.0, help="私有化/一体机一次性投入（万元）")
+    p_ue.add_argument("--appliance-monthly-ops", type=float, default=8000.0, help="私有化月均电费/运维（元）")
+    p_ue.add_argument("--avg-input-tokens", type=int, default=4000)
+    p_ue.add_argument("--avg-output-tokens", type=int, default=800)
+    p_ue.add_argument("--avg-steps", type=float, default=3.0)
+    p_ue.add_argument("--cache-hit-rate", type=float, default=0.5)
 
     ns = ap.parse_args(args_in)
     if ns.cmd == "probe":
@@ -163,12 +346,17 @@ def main(argv=None):
         else:
             rows = []
             with io.open(ns.path, encoding="utf-8-sig", errors="replace", newline="") as fh:
-                reader = csv.DictReader(fh)
-                for idx, row in enumerate(reader):
+                for idx, row in enumerate(csv.DictReader(fh)):
                     if idx >= ns.max_rows:
                         break
                     rows.append(row)
         _emit(json.dumps(probe_records(rows, pk_col=ns.pk), ensure_ascii=False, indent=2))
+        return 0
+    if ns.cmd == "doc-probe":
+        if not os.path.exists(ns.path):
+            _emit(f"✘ 路径不存在：{ns.path}")
+            return 2
+        _emit(json.dumps(probe_pdf_docs(ns.path, max_pages=ns.max_pages), ensure_ascii=False, indent=2))
         return 0
     if ns.cmd == "score":
         if not os.path.isfile(ns.path):
@@ -176,6 +364,24 @@ def main(argv=None):
             return 2
         cfg = json.load(io.open(ns.path, encoding="utf-8", errors="replace"))
         _emit(json.dumps(score_scenarios(cfg), ensure_ascii=False, indent=2))
+        return 0
+    if ns.cmd == "unit-econ":
+        if ns.input:
+            cfg = json.load(io.open(ns.input, encoding="utf-8", errors="replace"))
+            res = calculate_unit_economics(**cfg)
+        else:
+            res = calculate_unit_economics(
+                monthly_tasks=ns.monthly_tasks,
+                human_unit_cost_yuan=ns.human_unit_cost,
+                avg_input_tokens=ns.avg_input_tokens,
+                avg_output_tokens=ns.avg_output_tokens,
+                avg_steps=ns.avg_steps,
+                cache_hit_rate=ns.cache_hit_rate,
+                takeover_rate=ns.takeover_rate,
+                appliance_capex_wan=ns.appliance_capex_wan,
+                appliance_monthly_ops_yuan=ns.appliance_monthly_ops,
+            )
+        _emit(json.dumps(res, ensure_ascii=False, indent=2))
         return 0
     ap.print_help()
     return 2

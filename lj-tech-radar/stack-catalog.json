@@ -1,0 +1,233 @@
+{
+  "schema": "stack-catalog-1",
+  "updated_at": "2026-12-27",
+  "ttl_days_default": 14,
+  "slots": {
+    "domestic_collab_portal": {
+      "label": "国内组织协同入口（IM / 审批 / 团队智能体）",
+      "layer": "L2/L4/L5",
+      "selection_criteria": "优先复用企业既有组织架构与审批流，避免为员工另造孤岛入口",
+      "items": [
+        {
+          "id": "dingtalk-ai",
+          "name": "钉钉（千问办公 / AI 表格 / 审批智能体）",
+          "ecosystem": "domestic_closed",
+          "fit": "央国企、传统制造与中大型组织，强审批与组织权限体系",
+          "official_url": "https://www.dingtalk.com/",
+          "verify_query": "钉钉 千问办公 AI 助理 企业定价 功能 2026"
+        },
+        {
+          "id": "feishu-ai",
+          "name": "飞书（豆包工作 / 多维表格 AI / 团队智能体）",
+          "ecosystem": "domestic_closed",
+          "fit": "互联网、科技、新消费与高信息密度团队，强文档与多维表格自动化",
+          "official_url": "https://www.feishu.cn/",
+          "verify_query": "飞书 多维表格 AI 团队智能体 企业定价 2026"
+        },
+        {
+          "id": "wecom-ai",
+          "name": "企业微信（混元智能助手 / 私域客服智能体）",
+          "ecosystem": "domestic_closed",
+          "fit": "零售、金融、消费品及强微信生态私域获客与上下游协同企业",
+          "official_url": "https://work.weixin.qq.com/",
+          "verify_query": "企业微信 AI 智能客服 混元 定价 能力 2026"
+        }
+      ]
+    },
+    "domestic_maas_models": {
+      "label": "国产大模型与 MaaS 平台（人民币口径 / 分层路由）",
+      "layer": "L1-L5",
+      "selection_criteria": "按任务难度做快模型/主力/推理分层路由 + Prompt Caching 降本；核实人民币阶梯价与合规域",
+      "items": [
+        {
+          "id": "deepseek-api",
+          "name": "DeepSeek API / 开源权重",
+          "ecosystem": "hybrid",
+          "fit": "高性价比推理与开源私有化首选基座（关注峰谷价与上下文缓存）",
+          "pricing_key": "deepseek-chat",
+          "github": "deepseek-ai/DeepSeek-V3",
+          "official_url": "https://api-docs.deepseek.com/zh-cn/quick_start/pricing/",
+          "verify_query": "DeepSeek API 最新定价 峰谷价 上下文缓存 2026"
+        },
+        {
+          "id": "aliyun-bailian-qwen",
+          "name": "阿里云百炼 / Qwen（通义千问）",
+          "ecosystem": "hybrid",
+          "fit": "国内政企与开源微调主力模型家族，支持专享 VPC 与信创适配",
+          "pricing_key": "qwen",
+          "github": "QwenLM/Qwen3",
+          "official_url": "https://help.aliyun.com/zh/model-studio/billing-for-model-studio",
+          "verify_query": "阿里云百炼 通义千问 最新定价 阶梯计费 2026"
+        },
+        {
+          "id": "volcengine-doubao",
+          "name": "火山方舟 / 豆包大模型",
+          "ecosystem": "domestic_closed",
+          "fit": "高并发 API、实时语音与多模态交互及飞书/扣子生态联动",
+          "official_url": "https://www.volcengine.com/docs/82379/1099320",
+          "verify_query": "火山方舟 豆包大模型 API 最新定价 2026"
+        },
+        {
+          "id": "zhipu-glm",
+          "name": "智谱开放平台 / GLM 系列",
+          "ecosystem": "hybrid",
+          "fit": "国产模型、Coding Plan 套餐与 GUI/Computer Use（AutoGLM）生态",
+          "official_url": "https://open.bigmodel.cn/pricing",
+          "verify_query": "智谱 GLM 最新 API 定价 Coding Plan 2026"
+        }
+      ]
+    },
+    "private_xinchuang_appliance": {
+      "label": "私有化部署与国产信创一体机（数据不出域）",
+      "layer": "L4/L5",
+      "selection_criteria": "强合规/数据不出域/信创场景；须先跑 unit-econ 核对固定摊销临界任务量，防低频场景倒挂",
+      "items": [
+        {
+          "id": "xinchuang-all-in-one",
+          "name": "国产大模型一体机（DeepSeek/Qwen + 昇腾/海光）",
+          "ecosystem": "domestic_closed",
+          "fit": "央国企、金融、制造、政务内网开箱即用，规避自配驱动/算子/信创 OS 踩坑",
+          "official_url": "https://www.hiascend.com/",
+          "verify_query": "DeepSeek 昇腾 大模型一体机 报价 私有化部署 2026"
+        },
+        {
+          "id": "vllm-engine",
+          "name": "vLLM 推理引擎",
+          "ecosystem": "open_source",
+          "fit": "技术团队自建高吞吐 GPU 私有推理服务标准引擎",
+          "github": "vllm-project/vllm",
+          "pypi": "vllm",
+          "official_url": "https://docs.vllm.ai/"
+        },
+        {
+          "id": "sglang-engine",
+          "name": "SGLang 推理引擎",
+          "ecosystem": "open_source",
+          "fit": "长上下文 Prefix Caching 与结构化输出高并发自托管推理",
+          "github": "sgl-project/sglang",
+          "pypi": "sglang",
+          "official_url": "https://docs.sglang.ai/"
+        },
+        {
+          "id": "ollama-local",
+          "name": "Ollama 本地运行器",
+          "ecosystem": "open_source",
+          "fit": "单机完全离线验证与小规模本地推理原型",
+          "github": "ollama/ollama",
+          "official_url": "https://ollama.com/"
+        }
+      ]
+    },
+    "workflow_agent_orchestration": {
+      "label": "低代码工作流编排与 Agent 平台",
+      "layer": "L2/L4/L5",
+      "selection_criteria": "确定性步骤走代码/节点，AI 只做非结构化节点；必看自托管能力、重试审计与多渠道分发",
+      "items": [
+        {
+          "id": "dify",
+          "name": "Dify（开源 LLMOps / 私有化编排）",
+          "ecosystem": "open_source",
+          "fit": "技术团队自建内部 AI 应用与多模型灰度路由（支持内网私有化 + MCP）",
+          "github": "langgenius/dify",
+          "official_url": "https://dify.ai/"
+        },
+        {
+          "id": "n8n",
+          "name": "n8n（确定性跨系统自动化管道）",
+          "ecosystem": "open_source",
+          "fit": "跨 SaaS/Webhook/数据库定时任务与确定性流程编排（社区可自托管）",
+          "github": "n8n-io/n8n",
+          "npm": "n8n",
+          "official_url": "https://n8n.io/"
+        },
+        {
+          "id": "coze-cn",
+          "name": "扣子（Coze 国内版 / 企业版）",
+          "ecosystem": "domestic_closed",
+          "fit": "业务运营零代码快速搭建与一键分发至飞书/微信/钉钉（关注积分与留痕天数限制）",
+          "official_url": "https://www.coze.cn/",
+          "verify_query": "扣子 Coze 企业版 定价 积分 并发 2026"
+        }
+      ]
+    },
+    "doc_parsing_rag": {
+      "label": "复杂企业文档解析与知识库（RAG）",
+      "layer": "L3/L5",
+      "selection_criteria": "先跑 doc-probe 看扫描页与复杂表格比例；高复杂文档必须上深度版面解析并做行级权限隔离",
+      "items": [
+        {
+          "id": "ragflow",
+          "name": "RAGFlow（深度文档理解 RAG 引擎）",
+          "ecosystem": "open_source",
+          "fit": "攻克扫描件、跨页财务/工程表格、复杂 PDF 版面解析与精确引用溯源",
+          "github": "infiniflow/ragflow",
+          "official_url": "https://ragflow.io/"
+        },
+        {
+          "id": "fastgpt",
+          "name": "FastGPT（知识库问答与权限隔离）",
+          "ecosystem": "open_source",
+          "fit": "国内企业内部 HR/IT/客服帮助台快速落地，注重数据权限与 QA 拆分",
+          "github": "labring/FastGPT",
+          "official_url": "https://fastgpt.cn/"
+        }
+      ]
+    },
+    "local_agent_harness": {
+      "label": "本地通用 Agent Harness（Skills + MCP + Hooks）",
+      "layer": "L1/L3/L4",
+      "selection_criteria": "不再局限于写代码——已演进为知识工作者驱动本地文件、脚本、浏览器与 MCP 工具的通用执行器",
+      "items": [
+        {
+          "id": "mcp-spec",
+          "name": "MCP（Model Context Protocol 标准协议）",
+          "ecosystem": "open_source",
+          "fit": "统一连接内部 API/数据库/知识库的开放协议（企业必须做第三方 MCP 供应链白名单审计）",
+          "github": "modelcontextprotocol/python-sdk",
+          "pypi": "mcp",
+          "official_url": "https://modelcontextprotocol.io/"
+        },
+        {
+          "id": "claude-code",
+          "name": "Claude Code / Antigravity / Qoder / Codex 等本地 Harness",
+          "ecosystem": "hybrid",
+          "fit": "原生支持 SKILL.md + MCP + PreToolUse Hooks 的本地自主执行工作台",
+          "npm": "@anthropic-ai/claude-code",
+          "official_url": "https://docs.anthropic.com/"
+        },
+        {
+          "id": "openclaw",
+          "name": "OpenClaw（长周期自主运营 Agent 框架）",
+          "ecosystem": "open_source",
+          "fit": "深度集成终端、浏览器与 Computer Use 的本地自动化框架（企业内网须叠加人工审批门）",
+          "official_url": "https://openclaw.ai/",
+          "verify_query": "OpenClaw Agent 框架 权限 安全 2026"
+        }
+      ]
+    },
+    "legacy_gui_fallback": {
+      "label": "无 API 老旧系统兜底（Computer Use + 国产 RPA）",
+      "layer": "L4/L5",
+      "selection_criteria": "标准系统优先 MCP/API；无接口的用友/金蝶/泛微/内网政务走 GUI 兜底，涉及资金/税务/停机禁自动提交",
+      "items": [
+        {
+          "id": "playwright-browser",
+          "name": "Playwright / 浏览器自动化底座",
+          "ecosystem": "open_source",
+          "fit": "可控、可审计的 Web 内网系统自动化执行底座",
+          "github": "microsoft/playwright-python",
+          "pypi": "playwright",
+          "official_url": "https://playwright.dev/"
+        },
+        {
+          "id": "domestic-rpa-cua",
+          "name": "国产 RPA + Computer Use（影刀 / 实在智能 / 金智维 / AutoGLM）",
+          "ecosystem": "domestic_closed",
+          "fit": "国产桌面 ERP/财务软件/政务客户端跨界面操作（须加 R3 人工确认提交卡点）",
+          "official_url": "https://www.yingdao.com/",
+          "verify_query": "影刀 实在智能 金智维 AI Agent Computer Use 企业定价 2026"
+        }
+      ]
+    }
+  }
+}

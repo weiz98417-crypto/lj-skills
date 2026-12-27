@@ -111,7 +111,7 @@ CLI 不可用时回退 WebSearch/WebFetch 工具。
 # 运维
 "GPU服务器 本地部署 运维 人力 成本 2026"
 ```
-模型/服务的 token 单价与上下文窗口，先跑 `python scripts/data_sources.py pricing "<模型名>"`；AI 框架与开源工具的活态维护度用 `github <owner/repo>`、`pypi <包名>`、`npm <包名>`，多技术栈一次并发查跑 `python scripts/data_sources.py batch github:vllm-project/vllm pypi:torch eol:kubernetes --json`（机器可读、每条带 URL 与访问日期），上面 `国产大模型 API 定价` 那几条关键词检索留给厂商官网交叉核对；GPU / 订阅 / 人力这些它覆盖不到的口径仍走检索。两条路的读数都只作成本口径，不作环位判据。
+模型/服务的 token 单价与上下文窗口，先跑 `python scripts/data_sources.py pricing "<模型名>"`；AI 框架与开源工具的活态维护度用 `github <owner/repo>`、`pypi <包名>`、`npm <包名>`，多技术栈一次并发查跑 `python scripts/data_sources.py batch github:vllm-project/vllm pypi:torch eol:kubernetes --json`；**按能力槽位查/刷新 2026+ 动态技术栈（含国内钉钉/飞书/企微/一体机/国产 MaaS 与国内镜像回退）跑 `python scripts/stack_sync.py query|refresh|record`**（机器可读、每条带 URL 与访问日期），上面 `国产大模型 API 定价` 那几条关键词检索留给厂商官网交叉核对；GPU / 订阅 / 人力这些它覆盖不到的口径仍走检索。两条路的读数都只作成本口径，不作环位判据。
 定价数据写入 radar.json 的 cost 字段，与环位同一刷新周期。
 
 ### 4. 分类判定

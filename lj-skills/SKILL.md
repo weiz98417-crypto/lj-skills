@@ -91,8 +91,8 @@ When in doubt, invoke `Skill("lj-skills")` — the router will detect intent and
 
 根据用户第一句话判断意图——分界线是"AI 帮谁干活"而不是规模：
 
-- **内部任务**（"我/我们/团队的工作怎么提效"——AI 替内部的人干活）→ lj-efficiency-skill，规模不限（组织里的岗位问题也归它）
-- **业务/行业结合**（"我们行业适合做什么AI / 想做AI+行业的产品 / 对外落地"——AI 结合业务的机会）→ lj-industry-skill，规模不限（OPC/≤5人照做，S 档只在 industry 内部降深度）
+- **内部任务**（"我/我们/团队的工作怎么提效"——把具体工作流编译为可运行自动化资产包：`SKILL.md` / 脚本 / 飞书钉钉扣子 Dify n8n 蓝图 + Eval + 基线表）→ lj-efficiency-skill，规模不限（组织里的岗位问题也归它）
+- **业务/行业与企业内部应用落地**（"我们行业适合做什么AI / 公司内部核心业务应用怎么落地 / 跨系统权限治理、单位经济账与规模化"——提供快轨单场景破局与全轨企业规划，纯对外新 AI 产品构想可引流 `lj-product-skill`）→ lj-industry-skill，规模不限（OPC/≤5人照做，S 档只在 industry 内部降深度）；前置 `efficiency` 实测基线可通过 `handoff.py` 升格喂入 `industry`
 - **产品文档**（AI 产品想法要成文）→ lj-product-skill
 - **向上汇报**（"生成提案" / "做汇报" / "给领导看" / "立项申请"）→ 进入提案生成流程（见下文）
 

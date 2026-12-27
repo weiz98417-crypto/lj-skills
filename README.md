@@ -1,4 +1,4 @@
-# lj-skills (v2.11.0)
+# lj-skills (v2.12.0)
 
 AI 与行业结合、AI 赋能求职的技能套件。
 
@@ -36,10 +36,12 @@ python lj-career-skill/scripts/gate.py atoms
 |---|---|---|
 | 原子两段式检索 | `python <skill>/scripts/gate.py query search --q "<关键词>" --limit 5` | 适用 `proposal` / `industry` / `efficiency` / `career`，含 `catalog` / `get` / `stats` |
 | 跨线无损交接 | `python lj-skills/scripts/handoff.py export --from industry --to proposal` | 导出带合法 `atom_ids`、雷达快照、成本与缺口的 JSON 交接包 |
+| 动态技术栈同步 | `python lj-tech-radar/scripts/stack_sync.py query\|refresh\|record` | 按能力槽位查国内三端/国产 MaaS/信创一体机/开源生态活态（支持国内镜像回退） |
 | 雷达并发核验 | `python lj-tech-radar/scripts/data_sources.py batch github:vllm-project/vllm pypi:torch eol:kubernetes --json` | 并发拉取开源活跃度、包版本、EOL 与定价 |
 | 立项 ROI 与 PDF | `python lj-proposal-skill/scripts/roi_calc.py` / `export_pdf.py` | 统一口径三场景与敏感性测算 + A4 打印 HTML/PDF 导出 |
 | 简历 QA 与复练 | `python lj-career-skill/scripts/resume_qa.py` / `retry_scheduler.py` | 一键版面与禁词验收 + 对齐 `retry.md` 的量化复练调度 |
 | 产品跨平台 CLI | `python lj-product-skill/scripts/product_cli.py progress\|impact\|check-refs` | Windows/macOS/Linux 通用项目脚手架与上游变更影响分析 |
-| 行业探针与评分 | `python lj-industry-skill/scripts/readiness_calc.py probe\|score` | CSV/JSON 数据完整性探针 + 确定性加权评分与 TCO |
-| 提效脚手架 | `python lj-efficiency-skill/scripts/scaffold_gen.py --target n8n\|dify\|python` | 生成可运行 MVP 起步原型 |
+| 行业探针与经济账 | `python lj-industry-skill/scripts/readiness_calc.py probe\|doc-probe\|score\|unit-econ` | CSV/JSON 与 PDF 探针、加权评分、人民币 API vs 私有化一体机摊销临界点 |
+| 企业治理验收包 | `python lj-industry-skill/scripts/governance_pack.py generate\|validate` | 生成并校验 R0–R3 权限矩阵、MCP 审计、Computer Use 禁区与对抗 Eval 契约 |
+| 多宿主提效编译器 | `python lj-efficiency-skill/scripts/scaffold_gen.py compile --host agent\|feishu\|dingtalk\|coze\|dify\|n8n\|python` | 按真实宿主编译 `SKILL.md` / 脚本 / DSL / Excel Eval / 基线追踪器 |
 | UI 反逃逸审查 | `python lj-ui-copy-skill/scripts/gate.py anti-escape --base HEAD` | 检查 diff 中跨行按钮文案膨胀、`13.x–14px` 逃逸与行内噪声注释 |

@@ -1,5 +1,30 @@
 # lj-skills 更新日志
 
+## v2.12.0（2026-12-27）
+
+面向 2026 年底国内技术栈与企业落地现实，完成共享动态技术栈底座、`lj-efficiency-skill` 多宿主资产编译器与 `lj-industry-skill` 快慢双轨及治理验收包升级。
+
+### 动态技术栈底座（`lj-tech-radar`）
+
+- **慢变量槽位与快变量活态分离**：新增 `stack-catalog.json`（覆盖国内钉钉/飞书/企业微信协同入口、国产大模型与 MaaS、私有化与国产信创一体机、编排与 Agent 平台、复杂文档解析 RAG、本地通用 Agent Harness、无 API 老旧系统 GUI 兜底）与 `scripts/stack_sync.py`（`status` / `query` / `refresh` / `record`）。
+- **国内网络友好与闭源生态一等公民**：PyPI 支持清华镜像回退，npm 支持 npmmirror 回退，GitHub 不可达时降级标 `stale`；国内闭源平台自带实时核验检索式，支持 `record` 带 URL 与 UTC 时间戳沉淀快照。
+
+### `lj-efficiency-skill` → 多宿主工作流资产编译器
+
+- 重构 `SKILL.md` 的 L1–L5 分层与 `references/tech-stack-guide.md`（去除静态过时模型与价格清单，引入确定性代码 vs. AI 节点拆分原则）。
+- 将 `scripts/scaffold_gen.py` 升级为 `compile --host agent|python|feishu|dingtalk|coze|dify|n8n` 多宿主编译器（兼容旧 `--target`）：本地 Agent 宿主直接产出专属 `SKILL.md`、确定性脚本、最小权限 MCP 模板、可运行 `eval/run_eval.py` 与 `baseline/calc_roi.py`；国内办公/低代码宿主产出平台配置蓝图、可导入 DSL/JSON 与 Excel 可编辑 `eval_cases.csv`。
+
+### `lj-industry-skill` → 企业内部应用落地总架构师
+
+- 新增**快慢双轨入口**：快轨聚焦单场景破局（P&L 瓶颈传导 → 探针 → 单位经济账 → 治理验收包 → 72 小时验证清单）；全轨保留企业级规划并经 `handoff.py` 无损衔接 `lj-proposal-skill`。
+- 升级 `scripts/readiness_calc.py`：新增 `unit-econ`（人民币口径对比公有云分层 API 与私有化/国产一体机固定摊销，算出临界月任务量与人工接管率盈亏红线）与 `doc-probe`（基于 PyMuPDF 扫描 PDF 扫描页占比与复杂版面密度，辅助 RAGFlow 选型）。
+- 新增 `scripts/governance_pack.py`：生成并校验 `GOVERNANCE_MATRIX.md`（R0–R3 权限分级、参数硬阈值、MCP 供应链防投毒审计、Computer Use 硬禁区、Shadow AI 纳管）、`eval_contract.jsonl`（覆盖常规/脏数据/越权对抗）与 `acceptance_gates.json`（强制零越权、零注入绕过）。
+
+### 路由与体检
+
+- `lj-skills/SKILL.md` 明确 `efficiency` 与 `industry` 职责分界及 `handoff.py` 升格衔接。
+- `audit.py` 纳管 `stack_sync` 与 `governance_pack` 离线自检，并上调 `readiness_calc` / `scaffold_gen` 覆盖下限至 6 / 8。
+
 ## v2.11.0（2026-12-26）
 
 围绕「运行时取证效率」「确定性计算与交付闭环」「门禁单进程化」与 `intended-vs-implemented` 根因修复完成一次系统升级。
