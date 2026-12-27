@@ -323,7 +323,7 @@ def build(args):
     checks.append(Check("retry_scheduler 自检", [py, "lj-career-skill/scripts/retry_scheduler.py", "--selfcheck"],
                         min_coverage=6, note="retry.md 契约对齐、verified 排除与防同轴"))
     checks.append(Check("product_cli 自检", [py, "lj-product-skill/scripts/product_cli.py", "--selfcheck"],
-                        min_coverage=2, note="日期过滤与完整 backbone 依赖图"))
+                        min_coverage=10, note="Spec-Driven init/compile-spec/promote/archive/verify 与依赖图"))
     checks.append(Check("readiness_calc 自检", [py, "lj-industry-skill/scripts/readiness_calc.py", "--selfcheck"],
                         min_coverage=8, note="数据探针、文档复杂度分类、加权评分、参数守卫与人民币单位经济"))
     checks.append(Check("governance_pack 自检", [py, "lj-industry-skill/scripts/governance_pack.py", "--selfcheck"],

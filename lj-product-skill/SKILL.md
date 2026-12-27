@@ -1,6 +1,6 @@
 ---
 name: lj-product-skill
-description: 产品全生命周期文档教练。引导用户为自己的产品撰写整套规划文档（市场洞察与战略定位 → 用户与价值定义 → 验证与商业模式 → 产品设计），边做边教，产出是事前决策记录。支持三种入口：新建、续跑（文档即状态）、引导修订（丢文档→三维评审→逐处修订）。触发词：产品文档/产品规划/从想法到设计/写产品全套文档/立项简报。Shortcut /lj-product.
+description: 产品规划与 Spec-Driven 交付双模引擎：支持「实战交付（直出可点击 HTML 原型 + OpenSpec 可执行规格 + AI 评测契约 + 反漂移门禁）」与「产品教练（边做边教完成规划文档）」。通过强信号直通或首轮一问锁态精准分流，并内置活文档转正与 OpenSpec 自动归档。触发词：产品文档/产品规划/从想法到设计/立项简报/出原型/OpenSpec/Spec包。Shortcut /lj-product.
 ---
 
 # lj-product-skill · 产品全生命周期文档教练
@@ -38,6 +38,27 @@ description: 产品全生命周期文档教练。引导用户为自己的产品�
 C. 继续，我会在 80% 时再提醒。"
 纪律：提醒前先确保 checkpoint 最新；用户选继续则不劝阻（信号只提一次）；
 80% 时再提醒一次并强烈建议落盘收尾。
+
+## 模式分流（精准区分实战交付 vs 教学教练）
+
+进入后先锁定 `mode`（写入 `state-product.json` 与 `.lj/profile.json`，完整规则见 `references/sdd-delivery-track.md`）：
+
+- **直接进实战交付（`mode=delivery`）**：用户要求直出原型 / OpenSpec / 编程 Agent 规格包 / 快速立项，或工作区已存在代码、`AGENTS.md`、`openspec/`。跳过方法论授课，直接走下方快轨。
+- **直接进产品教练（`mode=coach`）**：用户明确说“教我/带我梳理想法/边做边学/评审修订文档”。走下方「单篇文档 · 六步循环」。
+- **意图模糊时**：首轮只问一次二选一——「实战交付（快速对齐边界，直出交互原型与可执行 Spec）」或「产品教练（边讲边问，沉淀完整规划文档）」——选完锁态，途中随时可切换。
+
+## 实战交付快轨（Spec-Driven · 2026）
+
+```bash
+python scripts/product_cli.py init <项目目录> --mode delivery --track fast --type ai-agent|saas|hybrid --name "<产品名>"
+python scripts/product_cli.py compile-spec <项目目录> --feature "<功能名>" --slug <slug> --format openspec --prototype
+python scripts/product_cli.py verify <项目目录> --strict
+python scripts/product_cli.py promote <文档> --snapshot    # 草稿转正为 living 并归档旧快照
+python scripts/product_cli.py archive <slug> <项目目录>    # 变更任务完成后合并回 openspec/specs/ 并归档
+```
+
+- 默认先出可点击 HTML 原型或黄金对话流，再锁定 EARS 约束（`WHEN ..., THE SYSTEM SHALL/MUST ...`）与 `Given / When / Then` 场景；AI 产品必含成本/延迟预算与 ≥6 条多类别 `eval_contract.jsonl`。
+- **禁止把未深填占位词的骨架直接交付**：必须通过 `product_cli.py verify --strict`（拦截占位词、ADR 断链、重复 `v0.x` 副本、超 500 行文档与未归档堆积）。
 
 ## 三种入口（路由）
 
@@ -240,6 +261,8 @@ validate.sh 跟踪搜索次数，实证类为 0 时提示。
 
 | 文件 | 何时读 |
 |------|--------|
+| `references/sdd-delivery-track.md` | 双模精准分流、实战交付快轨、活文档防膨胀与归档规则 |
+| `scripts/product_cli.py` | 跨平台 CLI：`init`/`compile-spec`/`promote`/`archive`/`verify`/`progress`/`impact`/`export` |
 | `references/backbone.md` | 编号表/依赖/门禁判据/增量包规则 |
 | `references/profiles.md` | Phase 0 产品形态判定 |
 | `references/writing-standard.md` | **每篇文档写作时**（决策头/证据分级/引用纪律） |

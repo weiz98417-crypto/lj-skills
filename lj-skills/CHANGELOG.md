@@ -1,5 +1,19 @@
 # lj-skills 更新日志
 
+## v2.14.0（2026-12-27）
+
+将 `lj-product-skill` 升级为 2026 Spec-Driven 双模引擎：精准分流「实战交付」与「教学教练」，引入活文档防膨胀、OpenSpec 原生编译、可点击 HTML 原型、AI 评测契约与反漂移门禁。
+
+### 改动
+
+- **`product_cli.py` 全面升级**：
+  - `init --mode delivery|coach --track fast|full --type ai-agent|saas|hybrid` 生成精简 `AGENTS.md`、`.claudeignore`、`GLOSSARY.md`、`docs/adr/`、`docs/archive/`、新版决策摘要 `00-立项简报.md`，AI/混合产品同步产出 `AI_ECONOMICS_AND_GATES.md` 与 `eval_contract.jsonl`。
+  - 新增 `compile-spec --format openspec|generic --prototype`：原生编译 OpenSpec 变更包（含 EARS `SHALL/MUST`、`Given/When/Then`、`tasks.md`）与单文件可点击 HTML 交互原型。
+  - 新增 `promote --snapshot`（草稿转正为现行活文档 `living`，旧版快照移入 `docs/archive/`）与 `archive`（拦截未勾选任务、同步 delta spec 回权威 `openspec/specs/` 并归档变更目录）。
+  - 新增 `verify [--strict] [--max-lines 500]` 反漂移与质量门禁：拦截占位词、EARS/验收缺失、AI `eval_contract.jsonl` 不足或占位、ADR 断链、编号断链与原型缺交互；告警同目录多份 `v0.x` 副本、超行数文件与未归档变更堆积。
+- **`lj-product-skill/SKILL.md` 与 `references/sdd-delivery-track.md`**：固化强信号直通、模糊首轮一问锁态、中途随时切换与实战交付快轨纪律。
+- **`lj-product-skill/scripts/gate.py` 与 `audit.py`**：校验可选字段 `mode`（`delivery|coach`）与 `track`（`fast|full`）；`product_cli` 自检覆盖下限上调至 10。
+
 ## v2.13.2（2026-12-27）
 
 基于 `lj-industry-skill` 快轨真机端到端实测发现的四处收尾细节完成清理。

@@ -1239,6 +1239,10 @@ def mode_state():
         for field in ("current_phase", "phase"):
             if doc.get(field) is not None and not str(doc.get(field)).strip():
                 notes.append("%s 为空字符串" % field)
+        if doc.get("mode") is not None and doc.get("mode") not in ("delivery", "coach"):
+            errs.append("mode 取值非法：%r（允许 delivery|coach）" % (doc.get("mode"),))
+        if doc.get("track") is not None and doc.get("track") not in ("fast", "full"):
+            errs.append("track 取值非法：%r（允许 fast|full）" % (doc.get("track"),))
         if doc.get("current_phase") is None and doc.get("phase") is None:
             notes.append("current_phase 与 phase 均缺失：validate.sh 不读它（文档即状态），"
                          "只影响续跑类脚本定位阶段")
