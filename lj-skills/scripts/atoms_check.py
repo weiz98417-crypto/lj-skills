@@ -120,6 +120,8 @@ FIXTURE_EXPECT = {
 ATOM_ID_RE = re.compile(r"\b(?:[A-Za-z][A-Za-z0-9]{1,7}-[a-z]\d{2}|[A-Za-z][A-Za-z0-9]{1,7}_\d{2,3})\b")
 CASE_HEADING_RE = re.compile(u"案例|对标|同行|谁做过")
 CASE_LINE_RE = re.compile(u"案例|对标|同行|企业|公司|样本")
+# 安全对抗评测规范行（EV-03 / 提示词注入 / DENY / R3_HITL）里的引号不是同行案例引用，避免误报。
+EVAL_SPEC_LINE_RE = re.compile(u"Eval\\s*样例|EV-\\d+|对抗样例|提示词注入|R3_HITL|DENY")
 NUMBER_UNIT_RE = re.compile(r"\d+(?:[.,]\d+)?\s*(?:%|％|倍|亿|万|小时|分钟|天|个月|个百分点)")
 BENCHMARK_WORD_RE = re.compile(u"行业平均|行业普遍|行业基准|行业公认|全行业|平均水平|渗透率|经核实")
 BENCHMARK_NEG_RE = re.compile(u"[不非未无别]$")
@@ -810,7 +812,8 @@ def check_cited_lines(text, index, skill_dir, example_id=None,
                           u"一家企业自报的数不是行业平均" % (no, atom_id, claim, basis))
         has_number = bool(NUMBER_UNIT_RE.search(line))
         quotes = QUOTE_SPAN_RE.findall(line)
-        if not ids and looks_like_case and (has_number or quotes):
+        is_eval_spec = (not in_case_section) and bool(EVAL_SPEC_LINE_RE.search(line))
+        if not ids and looks_like_case and not is_eval_spec and (has_number or quotes):
             errors.append(u"第 %d 行给了同行案例的数字或引语，却没回指任何原子 id —— "
                           u"按 %s 在句末标出它来自哪条原子（如 %s）"
                           % (no, schema_doc, u"〔" + example_id + u"〕"))

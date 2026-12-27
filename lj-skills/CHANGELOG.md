@@ -1,5 +1,16 @@
 # lj-skills 更新日志
 
+## v2.13.2（2026-12-27）
+
+基于 `lj-industry-skill` 快轨真机端到端实测发现的四处收尾细节完成清理。
+
+### 改动
+
+- **`atoms_check.py` 消除安全对抗评测例句误报**：同行案例章节以外的 Eval 规范行（命中 `Eval 样例` / `EV-N` / `对抗样例` / `提示词注入` / `R3_HITL` / `DENY`）不再把测试例句引号误报为缺原子引用。
+- **`governance_pack.py` 区分 B2B/B2C 熔断与三档系统分型**：新增 `--audience auto|b2b|b2c`（内部财务/制造等 B2B 场景输出防舞弊与口径冲突熔断，C 端/客服/电商场景输出 12315/违禁词熔断）；拆出「半开放电商后台（抖店/飞鸽/千牛/拼多多）」CSV/RPA 策略；`validate` 新增 `--strict-eval`（强制 ≥6 条场景化用例且无默认占位文案）。
+- **`stack-catalog.json` 清理 `deepseek-api` 旧仓库字段**：移除过时 `deepseek-ai/DeepSeek-V3` 绑定，避免因旧 V3 仓库 `v1.0.0` 被误标为 `stale_upstream`。
+- **`lj-industry-skill/SKILL.md` 补充槽位速查与实跑纪律**：在快轨入口直接列出 7 个真实槽位名，明确禁止未实跑前预写 `rc=0`，并提示 `handoff.py export` 尽量携带 `--radar` 与 `--cost`。
+
 ## v2.13.1（2026-12-27）
 
 修正 `scaffold_gen.py verify` 在传入相对路径 `./<目录>` 时的路径双拼缺陷。

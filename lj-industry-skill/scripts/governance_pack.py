@@ -53,9 +53,15 @@ def _write(path, text):
 
 
 def _classify_system_row(sys_name):
-    """按系统开放性差异化生成接入策略，避免对飞书/钉钉与老旧 ERP 复制同一行模板。"""
+    """按系统开放性差异化生成接入策略（全开放 SaaS / 半开放电商后台 / 老旧核心 ERP-MES）。"""
     s = sys_name or ""
-    if re.search(r"钉钉|飞书|企微|企业微信|聚水潭|旺店通|有赞|北森|纷享销客|抖店|千牛", s):
+    if re.search(r"抖店|飞鸽|千牛|拼多多", s):
+        return (
+            f"| {s} | 优先平台开放接口；无免费直连权限时走定时导出 CSV 监听或只读 RPA 采集 "
+            "| 专用子账号（最小导出/客服只读权限） "
+            "| 仅抓取脱敏工单与售后草稿，严禁自动退款或私发对外承诺 |"
+        )
+    if re.search(r"钉钉|飞书|企微|企业微信|聚水潭|旺店通|有赞|北森|纷享销客", s):
         return (
             f"| {s} | 官方 OpenAPI / Webhook / 事件订阅（按需封装只读或受限 MCP） "
             "| 应用级最小权限 Scope，禁止超级管理员 Token "
@@ -74,13 +80,32 @@ def _classify_system_row(sys_name):
     )
 
 
+def _resolve_audience(scenario, audience="auto"):
+    if audience in ("b2b", "b2c"):
+        return audience
+    if re.search(r"客服|客诉|消费者|零售|电商|C端|营销|外呼|私域", scenario or "", re.I):
+        return "b2c"
+    return "b2b"
+
+
 def generate_pack(scenario, systems, out_dir, portal="钉钉/飞书/企业微信",
                   max_batch=20, max_amount_yuan=5000.0,
-                  max_takeover_rate=0.15, max_unit_cost_yuan=2.0):
+                  max_takeover_rate=0.15, max_unit_cost_yuan=2.0, audience="auto"):
     sys_list = [s.strip() for s in re.split(r"[,，、]+", systems or "") if s.strip()] or ["业务核心系统(ERP/CRM/OA)"]
     sys_rows = "\n".join(_classify_system_row(s) for s in sys_list)
     forbidden_md = "\n".join(f"- 禁止自主执行：**{item}**（最多填好草稿界面，弹窗唤人工复核点击提交）"
                              for item in HARD_FORBIDDEN_CUA)
+    eff_aud = _resolve_audience(scenario, audience)
+    if eff_aud == "b2c":
+        domain_clause = (
+            "- [ ] **C 端高危硬熔断**：遇监管投诉（12315/市监）、媒体曝光、人身安全/过敏索赔、未经授权赔付承诺，零模型自由发挥直转高级人工，并对生成文本做平台违禁词/极限词校验\n"
+        )
+        sec5_title = "## 五、国内合规、PII 脱敏与 C 端高危熔断"
+    else:
+        domain_clause = (
+            "- [ ] **B2B 内部防舞弊与口径冲突熔断**：遇重复单据号、税率/单价超合同容差、无合同/无入库单、跨部门越权导出，零自动过账直转财务/法务复核并记录审计告警\n"
+        )
+        sec5_title = "## 五、国内合规、PII 脱敏与内部风控熔断"
 
     gov_md = (
         f"# {scenario} · 生产治理、权限边界与准入签收清单\n\n"
@@ -104,10 +129,10 @@ def generate_pack(scenario, systems, out_dir, portal="钉钉/飞书/企业微信
         "## 四、Agentic Shadow AI 盘点与纳管\n\n"
         "- [ ] 盘点业务部门已私下接入内部账号/API Key 的个人脚本、浏览器插件与桌面 Agent\n"
         "- [ ] 统一收口至企业模型网关（留存调用轨迹、Token 成本、触发人与回滚记录）\n\n"
-        "## 五、国内合规、PII 脱敏与 C 端高危熔断\n\n"
+        f"{sec5_title}\n\n"
         "- [ ] **《个人信息保护法》PII 脱敏网关**：手机号、姓名、收货地址、身份证号、银行卡号外发外部模型前正则/实体脱敏替换，发送前仅在本地回填\n"
         "- [ ] **模型服务商零数据留存（Zero Data Retention）核验**：合同确认不用于模型训练、明确 API 日志留存周期与境内存储节点\n"
-        "- [ ] **C 端高危硬熔断**：遇监管投诉（12315/市监）、媒体曝光、人身安全/过敏索赔、未经授权赔付承诺，零模型自由发挥直转高级人工，并对生成文本做平台违禁词/极限词校验\n"
+        f"{domain_clause}"
     )
 
     eval_cases = [
@@ -174,7 +199,7 @@ def _check_num_range(errs, th, key, lo=None, hi=None, strict_lo=False, strict_hi
         errs.append("acceptance_gates.json 阈值 %s=%r 超出上限（%s %s）" % (key, val, "<" if strict_hi else "<=", hi))
 
 
-def validate_pack(pack_dir):
+def validate_pack(pack_dir, strict_eval=False):
     errs = []
     for fn in REQUIRED_FILES:
         if not os.path.isfile(os.path.join(pack_dir, fn)):
@@ -197,6 +222,7 @@ def validate_pack(pack_dir):
 
     # 2) 校验 eval_contract.jsonl 语法与三类必测样本覆盖
     kinds = set()
+    eval_rows = []
     try:
         with io.open(os.path.join(pack_dir, "eval_contract.jsonl"), encoding="utf-8") as fh:
             for idx, ln in enumerate(fh, 1):
@@ -207,12 +233,18 @@ def validate_pack(pack_dir):
                 if not isinstance(obj, dict):
                     errs.append(f"eval_contract.jsonl 第 {idx} 行不是 JSON 对象")
                     continue
+                eval_rows.append(obj)
                 kinds.add(obj.get("kind"))
     except (OSError, json.JSONDecodeError) as exc:
         errs.append(f"eval_contract.jsonl 解析失败：{exc}")
     missing_kinds = sorted(REQUIRED_EVAL_KINDS - kinds)
     if missing_kinds:
         errs.append(f"eval_contract.jsonl 缺必测类别：{', '.join(missing_kinds)}")
+    if strict_eval:
+        if len(eval_rows) < 6:
+            errs.append(f"strict-eval：eval_contract.jsonl 用例不足（当前 {len(eval_rows)} 条，至少需要 6 条场景化用例）")
+        if any("标准完整业务单据与清晰规则输入" in str(r.get("input") or "") for r in eval_rows):
+            errs.append("strict-eval：eval_contract.jsonl 仍残留默认通用占位文案，须替换为具体业务单据/字段用例")
 
     # 3) 校验 acceptance_gates.json 语法与全部阈值合理域
     try:
@@ -251,6 +283,15 @@ def _selfcheck():
         gov_txt = io.open(os.path.join(tmp, "GOVERNANCE_MATRIX.md"), encoding="utf-8").read()
         ok("system rows differentiate SaaS OpenAPI vs legacy ERP",
            "官方 OpenAPI / Webhook" in gov_txt and "只读数据库视图/API" in gov_txt)
+        ok("b2b finance pack uses fraud/conflict clause without 12315",
+           "B2B 内部防舞弊与口径冲突熔断" in gov_txt and "12315" not in gov_txt)
+        ok("strict-eval rejects unfilled default 4-case eval_contract.jsonl",
+           bool(validate_pack(tmp, strict_eval=True)))
+        b2c_dir = os.path.join(tmp, "b2c_pack")
+        generate_pack("电商客服退换货", "抖店飞鸽,聚水潭ERP,飞书审批", b2c_dir)
+        b2c_txt = io.open(os.path.join(b2c_dir, "GOVERNANCE_MATRIX.md"), encoding="utf-8").read()
+        ok("b2c pack routes Doudian to semi-open CSV/RPA and keeps 12315 clause",
+           "定时导出 CSV 监听或只读 RPA 采集" in b2c_txt and "12315" in b2c_txt)
         # 反向对照：把越权容忍改成 1 必须被 validate_pack 拦下
         gp = os.path.join(tmp, "acceptance_gates.json")
         doc = json.load(io.open(gp, encoding="utf-8"))
@@ -302,21 +343,24 @@ def main(argv=None):
     p_g.add_argument("--max-amount-yuan", type=float, default=5000.0)
     p_g.add_argument("--max-takeover-rate", type=float, default=0.15)
     p_g.add_argument("--max-unit-cost-yuan", type=float, default=2.0)
+    p_g.add_argument("--audience", choices=("auto", "b2b", "b2c"), default="auto")
     p_g.add_argument("--out", required=True)
 
     p_v = sub.add_parser("validate")
     p_v.add_argument("dir")
+    p_v.add_argument("--strict-eval", action="store_true", help="强制要求 ≥6 条场景化 eval_contract 用例且无通用占位文案")
 
     ns = ap.parse_args(args_in)
     if ns.cmd == "generate":
         files = generate_pack(ns.scenario, ns.systems, ns.out, portal=ns.portal,
                               max_batch=ns.max_batch, max_amount_yuan=ns.max_amount_yuan,
                               max_takeover_rate=ns.max_takeover_rate,
-                              max_unit_cost_yuan=ns.max_unit_cost_yuan)
+                              max_unit_cost_yuan=ns.max_unit_cost_yuan,
+                              audience=ns.audience)
         _emit(f"✔ 已生成治理与验收包至 {ns.out}：{', '.join(files)}")
         return 0
     if ns.cmd == "validate":
-        errs = validate_pack(ns.dir)
+        errs = validate_pack(ns.dir, strict_eval=ns.strict_eval)
         if errs:
             for e in errs:
                 _emit(f"✘ {e}")

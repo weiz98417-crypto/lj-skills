@@ -45,7 +45,6 @@
           "ecosystem": "hybrid",
           "fit": "高性价比推理与开源私有化首选基座（关注峰谷价与上下文缓存）",
           "pricing_key": "deepseek-chat",
-          "github": "deepseek-ai/DeepSeek-V3",
           "official_url": "https://api-docs.deepseek.com/zh-cn/quick_start/pricing/",
           "verify_query": "DeepSeek API 最新定价 峰谷价 上下文缓存 2026"
         },

@@ -1,10 +1,10 @@
-# lj-skills · AI 提效与落地技能套件 v2.13.1
+# lj-skills · AI 提效与落地技能套件 v2.13.2
 
 > 不知道自己行业该做什么 AI？先做诊断，再出方案，最后写一页纸给领导批——全在这套工具里。
 > 今天做到一半，明天 `/lj-restore` 接着做。
 > 用户求职：简历一条龙 + 面试教练,`/lj-career`。
 >
-> **现状 v2.13.1**：动态技术栈同步底座（`lj-tech-radar/stack-catalog.json` + `stack_sync.py`，`LJ_STACK_SNAPSHOT` 解耦、GitHub `releases.atom` 无 Token 降级、PEP 691、消费 `pricing_key`、支持 `GITHUB_TOKEN` 与 `--skip-fresh`）· `lj-efficiency-skill` 多宿主资产编译器与质量门禁（`scaffold_gen.py compile|verify`，国内审批卡片与字段表模板、中文 slug 防碰撞、CSV UTF-8 BOM、`calc_roi.py` 三档口径与净收益核算）· `lj-industry-skill` 快慢双轨（`gate.py` 正式兼容 `track=fast`）+ 人民币单位经济与 PDF 复杂度探针（`readiness_calc.py`）+ R0–R3 治理与国内 PII/零数据留存验收包（`governance_pack.py` 系统分型强校验）· 单进程声明式机械门禁（`lj-gate.py`，Windows `.cmd` 单次启动）· 零依赖两段式原子检索层（`atoms_query.py`）· 跨线交接契约（`handoff.py`）· 雷达多源并发取数（`data_sources.py`）· 确定性计算与交付脚本（`roi_calc.py` / `export_pdf.py` / `resume_qa.py` / `retry_scheduler.py` / `product_cli.py` / `anti-escape`）· 参照完整性线性索引（`refcheck.py`）· 并发全套体检（`audit.py`，35 项秒级完成）· 官方技能规范对照（`spec_lint.py`）· 措辞规则进数据（`prose_lint.py`，作用域限定 `lj-*`）· 跨运行时安装（`$SUITE_ROOT` 约定，见 `docs/INSTALL.md`）
+> **现状 v2.13.2**：动态技术栈同步底座（`lj-tech-radar/stack-catalog.json` + `stack_sync.py`，`LJ_STACK_SNAPSHOT` 解耦、GitHub `releases.atom` 无 Token 降级、PEP 691、消费 `pricing_key`、支持 `GITHUB_TOKEN` 与 `--skip-fresh`）· `lj-efficiency-skill` 多宿主资产编译器与质量门禁（`scaffold_gen.py compile|verify`，国内审批卡片与字段表模板、中文 slug 防碰撞、CSV UTF-8 BOM、`calc_roi.py` 三档口径与净收益核算）· `lj-industry-skill` 快慢双轨（`gate.py` 正式兼容 `track=fast`）+ 人民币单位经济与 PDF 复杂度探针（`readiness_calc.py`）+ R0–R3 治理与国内 PII/零数据留存验收包（`governance_pack.py` 系统分型强校验）· 单进程声明式机械门禁（`lj-gate.py`，Windows `.cmd` 单次启动）· 零依赖两段式原子检索层（`atoms_query.py`）· 跨线交接契约（`handoff.py`）· 雷达多源并发取数（`data_sources.py`）· 确定性计算与交付脚本（`roi_calc.py` / `export_pdf.py` / `resume_qa.py` / `retry_scheduler.py` / `product_cli.py` / `anti-escape`）· 参照完整性线性索引（`refcheck.py`）· 并发全套体检（`audit.py`，35 项秒级完成）· 官方技能规范对照（`spec_lint.py`）· 措辞规则进数据（`prose_lint.py`，作用域限定 `lj-*`）· 跨运行时安装（`$SUITE_ROOT` 约定，见 `docs/INSTALL.md`）
 
 ---
 

@@ -24,7 +24,7 @@ description: 行业 AI 场景诊断与落地方案：场景库有 10 个行业�
 
 ## 双轨入口（按用户目标二选一）
 
-- **快轨（单场景极速落地，15–20 分钟）**：适合一线业务总监与中小企业锁定单个高频流程破局。直奔：① P&L 瓶颈传导检验（提速后是否转移成下游瓶颈，能否落到降本/增收/减错）→ ② 数据与文档实测探针（`python scripts/readiness_calc.py probe|doc-probe`）→ ③ 单位经济账（`readiness_calc.py unit-econ` 算人民币单任务成本、接管率红线与公有云/一体机摊销临界点）→ ④ 国内三端协同入口（钉钉/飞书/企微）与部署/信创形态选型（查 `stack_sync.py query`）→ ⑤ 生成 R0–R3 权限、MCP 审计、Computer Use 禁区与 Eval 准入契约包（`python scripts/governance_pack.py generate`）+ 72 小时验证清单。
+- **快轨（单场景极速落地，15–20 分钟）**：适合一线业务总监与中小企业锁定单个高频流程破局。直奔：① P&L 瓶颈传导检验（提速后是否转移成下游瓶颈，能否落到降本/增收/减错）→ ② 数据与文档实测探针（`python scripts/readiness_calc.py probe|doc-probe`）→ ③ 单位经济账（`readiness_calc.py unit-econ` 算人民币单任务成本、接管率红线与公有云/一体机摊销临界点）→ ④ 国内协同入口与部署选型（`stack_sync.py query --slot` 可用槽位：`domestic_collab_portal` / `domestic_maas_models` / `private_xinchuang_appliance` / `workflow_agent_orchestration` / `doc_parsing_rag` / `local_agent_harness` / `legacy_gui_rpa_cua`）→ ⑤ 生成 R0–R3 治理与 Eval 签收包（`python scripts/governance_pack.py generate --audience auto|b2b|b2c`，需深填时用 `validate --strict-eval`）+ 72 小时验证清单。**交付纪律**：禁止在未实跑命令前预写 `rc=0`；`handoff.py export` 尽量携带 `--radar` 与 `--cost`。
 - **全轨（企业级完整规划与立项）**：按下方 Phase 0 → Phase 6 完整推进，完成后走 `handoff.py` 无损交接给 `lj-proposal-skill` 出上会 PDF。纯对外新 AI 产品构想请引流 `lj-product-skill`。
 
 ## 硬约束与状态管理
