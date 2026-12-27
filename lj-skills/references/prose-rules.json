@@ -2,16 +2,16 @@
   "schema": "prose-rules-1",
   "scope": {
     "include": [
-      "*/SKILL.md",
-      "*/references/*.md"
+      "lj-*/SKILL.md",
+      "lj-*/references/*.md"
     ],
     "exclude": [
-      "*/references/workflow-ai-samples.md",
-      "*/references/cases-official-samples.md",
-      "*/references/scenario-library.md",
-      "*/references/real-interviews/**",
-      "*/references/role-tracks/**",
-      "*/references/user-knowledge-base/**"
+      "lj-*/references/workflow-ai-samples.md",
+      "lj-*/references/cases-official-samples.md",
+      "lj-*/references/scenario-library.md",
+      "lj-*/references/real-interviews/**",
+      "lj-*/references/role-tracks/**",
+      "lj-*/references/user-knowledge-base/**"
     ]
   },
   "rules": [

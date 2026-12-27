@@ -179,6 +179,24 @@ def render_markdown(res):
     return "\n".join(lines)
 
 
+def _build_parser():
+    ap = argparse.ArgumentParser(description="AI 立项提案确定性 ROI 测算引擎（全表统一分母）")
+    ap.add_argument("--input", default="", help="JSON 参数文件（可覆盖 CLI 参数）")
+    ap.add_argument("--capex", type=float, default=None, help="一次性建设/数据/培训投入（万元）")
+    ap.add_argument("--opex", type=float, default=None, help="年化持续成本：订阅/API/运维（万元/年）")
+    ap.add_argument("--annual-benefit", type=float, default=None, help="直接给出的年化收益（万元/年）")
+    ap.add_argument("--hidden-cost-pct", type=float, default=10.0, help="隐性成本比例（%%，默认 10）")
+    ap.add_argument("--year1-benefit-ratio", type=float, default=0.5, help="第1年收益折算系数（默认 0.5）")
+    ap.add_argument("--roi-basis", choices=("avg3y", "year1", "steady"), default="avg3y")
+    ap.add_argument("--headcount", type=float, default=None)
+    ap.add_argument("--monthly-salary", type=float, default=None, help="月薪（元/人/月）")
+    ap.add_argument("--hours-saved", type=float, default=None, help="每人每天节省小时数")
+    ap.add_argument("--workdays", type=float, default=250.0)
+    ap.add_argument("--value-multiplier", type=float, default=1.0)
+    ap.add_argument("--format", choices=("md", "json", "both"), default="both")
+    return ap
+
+
 def _selfcheck():
     checks = []
     def ok(name, cond):
@@ -202,6 +220,8 @@ def _selfcheck():
        "仅供参考，不构成投资决策" in render_markdown(res) and "3年均摊年成本" in render_markdown(res))
     ok("zero benefit handles payback gracefully",
        calculate_proposal(10, 5, 0)["scenarios"][1]["payback_months"] is None)
+    ok("argparse format_help renders without percent-format error",
+       "--hidden-cost-pct" in _build_parser().format_help())
 
     misses = [n for n, passed in checks if not passed]
     _emit("[roi-calc-selfcheck] checks=%d misses=%d" % (len(checks), len(misses)))
@@ -215,20 +235,7 @@ def main(argv=None):
     if "--selfcheck" in args_in:
         return _selfcheck()
 
-    ap = argparse.ArgumentParser(description="AI 立项提案确定性 ROI 测算引擎（全表统一分母）")
-    ap.add_argument("--input", default="", help="JSON 参数文件（可覆盖 CLI 参数）")
-    ap.add_argument("--capex", type=float, default=None, help="一次性建设/数据/培训投入（万元）")
-    ap.add_argument("--opex", type=float, default=None, help="年化持续成本：订阅/API/运维（万元/年）")
-    ap.add_argument("--annual-benefit", type=float, default=None, help="直接给出的年化收益（万元/年）")
-    ap.add_argument("--hidden-cost-pct", type=float, default=10.0, help="隐性成本比例（%，默认 10）")
-    ap.add_argument("--year1-benefit-ratio", type=float, default=0.5, help="第1年收益折算系数（默认 0.5）")
-    ap.add_argument("--roi-basis", choices=("avg3y", "year1", "steady"), default="avg3y")
-    ap.add_argument("--headcount", type=float, default=None)
-    ap.add_argument("--monthly-salary", type=float, default=None, help="月薪（元/人/月）")
-    ap.add_argument("--hours-saved", type=float, default=None, help="每人每天节省小时数")
-    ap.add_argument("--workdays", type=float, default=250.0)
-    ap.add_argument("--value-multiplier", type=float, default=1.0)
-    ap.add_argument("--format", choices=("md", "json", "both"), default="both")
+    ap = _build_parser()
     ns = ap.parse_args(args_in)
 
     cfg = {}

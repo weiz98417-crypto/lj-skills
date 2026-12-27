@@ -421,6 +421,13 @@ def _selfcheck():
     except DS.ProvenanceError:
         bad_rec = True
     ok("provenance guard rejects invalid URL", bad_rec)
+    gh_h = DS._build_headers("https://api.github.com/repos/n8n-io/n8n", {"GH_TOKEN": "t123"})
+    ok("data_sources injects GH_TOKEN only for GitHub API",
+       gh_h.get("Authorization") == "Bearer t123"
+       and "Authorization" not in DS._build_headers("https://example.com/", {"GH_TOKEN": "t123"}))
+    ok("skip-fresh helper identifies fresh vs stale",
+       entry_freshness({"retrieved_at": "2026-12-26T00:00:00Z"}, 14, "2026-12-27")[0] == "fresh"
+       and entry_freshness({"retrieved_at": "2026-11-01T00:00:00Z"}, 14, "2026-12-27")[0] == "stale")
 
     misses = [n for n, passed in checks if not passed]
     _emit("[stack-sync-selfcheck] checks=%d misses=%d" % (len(checks), len(misses)))
@@ -451,6 +458,9 @@ def main(argv=None):
     p_ref = sub.add_parser("refresh")
     p_ref.add_argument("--slot", default="all")
     p_ref.add_argument("--no-china-mirror", action="store_true")
+    p_ref.add_argument("--workers", type=int, default=8, help="并发线程数（默认 8，上限 16）")
+    p_ref.add_argument("--skip-fresh", action="store_true", help="跳过快照内未过期的 fresh 条目")
+    p_ref.add_argument("--as-of", default=time.strftime("%Y-%m-%d"))
 
     p_rec = sub.add_parser("record")
     p_rec.add_argument("--id", required=True)
@@ -534,28 +544,41 @@ def main(argv=None):
     if ns.cmd == "refresh":
         items = [it for _, _, it in _all_items(cat, ns.slot)]
         china_mirror = not ns.no_china_mirror
+        skipped_fresh = 0
+        if ns.skip_fresh:
+            pending = []
+            for it in items:
+                f, _age = entry_freshness(snap["entries"].get(it["id"]), ttl, ns.as_of)
+                if f == "fresh":
+                    skipped_fresh += 1
+                    _emit(f"· {it['id']}: fresh（已跳过）")
+                else:
+                    pending.append(it)
+            items = pending
         pricing_cache = None
         if any(it.get("pricing_key") for it in items):
             pricing_cache = _load_pricing_cache()
         updated, manual, failed = 0, 0, 0
-        with ThreadPoolExecutor(max_workers=min(6, max(1, len(items)))) as pool:
-            futs = [pool.submit(_refresh_one_item, it, china_mirror, pricing_cache) for it in items]
-            for fut in futs:
-                iid, entry, kind, note = fut.result()
-                if kind == "updated" and entry is not None:
-                    snap["entries"][iid] = entry
-                    updated += 1
-                    _emit(f"✔ {iid}: activity={entry['activity']} ({entry['source_url']})")
-                elif kind == "manual":
-                    manual += 1
-                    _emit(f"· {iid}: {note}")
-                else:
-                    failed += 1
-                    _emit(f"⚠ {iid}: {note}")
+        if items:
+            max_w = max(1, min(16, int(ns.workers or 8), len(items)))
+            with ThreadPoolExecutor(max_workers=max_w) as pool:
+                futs = [pool.submit(_refresh_one_item, it, china_mirror, pricing_cache) for it in items]
+                for fut in futs:
+                    iid, entry, kind, note = fut.result()
+                    if kind == "updated" and entry is not None:
+                        snap["entries"][iid] = entry
+                        updated += 1
+                        _emit(f"✔ {iid}: activity={entry['activity']} ({entry['source_url']})")
+                    elif kind == "manual":
+                        manual += 1
+                        _emit(f"· {iid}: {note}")
+                    else:
+                        failed += 1
+                        _emit(f"⚠ {iid}: {note}")
         if updated > 0:
             snap["updated_at"] = DS.stamp_now()
             _atomic_write(ns.snapshot, json.dumps(snap, ensure_ascii=False, indent=2) + "\n")
-        _emit(f"REFRESH updated={updated} manual_verify={manual} failed={failed} snapshot={ns.snapshot}")
+        _emit(f"REFRESH updated={updated} skipped_fresh={skipped_fresh} manual_verify={manual} failed={failed} snapshot={ns.snapshot}")
         return 0
     return 0
 

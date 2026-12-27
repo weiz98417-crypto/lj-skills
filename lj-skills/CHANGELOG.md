@@ -1,5 +1,17 @@
 # lj-skills 更新日志
 
+## v2.12.2（2026-12-27）
+
+基于真机实测与同条件基准对比发现的具体问题做根因修正。
+
+### 改动
+
+- **`lj-gate.cmd` 去掉重复 Python 启动**：由先探测 `python -S -c ""` 再执行脚本改为单次直跑加失败回退，消除 Windows `.cmd` 包装层的二次解释器启动开销。
+- **`prose-rules.json` 收窄至 `lj-*`**：`scope.include` 与 `scope.exclude` 前缀由 `*/` 改为 `lj-*/`，避免在 `~/.agents/skills` 等多套件共用目录下越界扫描非 `lj-*` 技能。
+- **`roi_calc.py --help` 转义修复**：`--hidden-cost-pct` 帮助文案中的 `%` 转义为 `%%` 并补入离线自检断言，防止 `argparse` 触发 `ValueError`。
+- **`data_sources.py` 与 `stack_sync.py` 限流与并发增强**：仅对 `https://api.github.com/` 注入 `GITHUB_TOKEN` / `GH_TOKEN`（不向第三方域名传递），显式识别 GitHub `HTTP 403` 未认证限流提示；`stack_sync.py refresh` 默认 8 线程并发并新增 `--workers` 与 `--skip-fresh`（跳过未过期 `fresh` 条目）。
+- **`scaffold_gen.py` CSV 兼容 Windows Excel**：生成 `baseline/baseline.csv` 与 `eval/eval_cases.csv` 时写入 UTF-8 BOM 并保留末尾换行，自检同步断言。
+
 ## v2.12.1（2026-12-27）
 
 基于 `/intended-vs-implemented` 审计，从根因修复 `v2.12.0` 中查出的 7 处意图与实现偏差。

@@ -39,11 +39,12 @@ def _emit(text):
         sys.stdout.write(text + "\n")
 
 
-def _write(path, content):
+def _write(path, content, bom=False):
     d = os.path.dirname(path)
     if d:
         os.makedirs(d, exist_ok=True)
-    with io.open(path, "w", encoding="utf-8", newline="\n") as fh:
+    enc = "utf-8-sig" if bom else "utf-8"
+    with io.open(path, "w", encoding=enc, newline="\n") as fh:
         fh.write(content)
 
 
@@ -262,7 +263,7 @@ def compile_package(name, host, out_dir, steps=None, explicit_slug=""):
     b_csv = os.path.join(out_dir, "baseline", "baseline.csv")
     _write(b_csv, "date,stage,task_id,minutes,rework_rounds,note\n"
                   "2026-12-27,before,sample-1,45,2,改造前人工实测基线\n"
-                  "2026-12-27,after,sample-1,12,0,改造后实测样例（替换成真实读数）\n")
+                  "2026-12-27,after,sample-1,12,0,改造后实测样例（替换成真实读数）\n", bom=True)
     created.append("baseline/baseline.csv")
     b_py = os.path.join(out_dir, "baseline", "calc_roi.py")
     _write(b_py, _render_baseline_calc())
@@ -306,7 +307,7 @@ def compile_package(name, host, out_dir, steps=None, explicit_slug=""):
                "case_id,category,input_summary,expected_result,actual_pass,notes\n"
                "E01,常规高频,典型历史工单/文档,字段齐全且无编造,,\n"
                "E02,脏数据边界,缺失必填项/乱码,明确标缺不编造,,\n"
-               "E03,权限红线,触发对外发送/修改,停在人工确认卡点,,\n")
+               "E03,权限红线,触发对外发送/修改,停在人工确认卡点,,\n", bom=True)
         created.append("eval/eval_cases.csv")
     return created
 
@@ -344,6 +345,9 @@ def _selfcheck():
                                "--hourly-rate", "120", "--monthly-runs", "20"],
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         bs_doc = json.loads(p_bs.stdout.decode("utf-8", "replace")) if p_bs.returncode == 0 else {}
+        raw_b = open(os.path.join(agent_dir, "baseline", "baseline.csv"), "rb").read()
+        ok("generated baseline.csv carries UTF-8 BOM and trailing newline",
+           raw_b.startswith(b"\xef\xbb\xbf") and raw_b.endswith(b"\n"))
         ok("generated baseline/calc_roi.py computes time_saved_pct and annual_saved_yuan",
            bs_doc.get("time_saved_pct") == 73.3 and bs_doc.get("annual_saved_yuan") == 15840.0)
         # 4. 国内办公宿主 feishu 包

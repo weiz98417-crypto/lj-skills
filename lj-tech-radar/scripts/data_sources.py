@@ -100,16 +100,27 @@ def out(text):
     write_utf8(sys.stdout, text + u"\n")
 
 
+def _build_headers(url, env=None):
+    """构造请求头：仅对 https://api.github.com/ 注入 GITHUB_TOKEN/GH_TOKEN，严禁向第三方 URL 泄露。"""
+    headers = {
+        "User-Agent": USER_AGENT,
+        "Accept": "application/json, text/plain, */*",
+    }
+    if isinstance(url, str) and url.startswith("https://api.github.com/"):
+        environ = os.environ if env is None else env
+        token = (environ.get("GITHUB_TOKEN") or environ.get("GH_TOKEN") or "").strip()
+        if token:
+            headers["Authorization"] = "Bearer " + token
+    return headers
+
+
 def http_get(url, timeout=HTTP_TIMEOUT):
     """真实取数。返回 (status, raw_bytes, header_provenance, elapsed_s, err)。
 
     任何异常都吞成 err 字符串交回上层——本脚本是通道，不是重试黑洞；
     打不开就照实写「未取到」，绝不用训练记忆补内容。
     """
-    req = urllib.request.Request(url, headers={
-        "User-Agent": USER_AGENT,
-        "Accept": "application/json, text/plain, */*",
-    })
+    req = urllib.request.Request(url, headers=_build_headers(url))
     started = time.time()
     try:
         ctx = ssl.create_default_context()
@@ -126,7 +137,11 @@ def http_get(url, timeout=HTTP_TIMEOUT):
             body = exc.read()
         except Exception:
             body = b""
-        return exc.code, body, {}, time.time() - started, u"HTTP %s" % exc.code
+        err = u"HTTP %s" % exc.code
+        rem = exc.headers.get("X-RateLimit-Remaining") if getattr(exc, "headers", None) else None
+        if exc.code == 403 and url.startswith("https://api.github.com/") and str(rem) == "0":
+            err = u"HTTP 403 (GitHub 未认证限流，建议设置 GITHUB_TOKEN 提升至 5000 次/时)"
+        return exc.code, body, {}, time.time() - started, err
     except urllib.error.URLError as exc:
         return None, b"", {}, time.time() - started, u"URLError: %s" % getattr(exc, "reason", exc)
     except Exception as exc:          # 超时 / 解码 / TLS / 本地网络栈
@@ -581,6 +596,10 @@ def mode_selfcheck(argv):
     check(u"scoped npm 包 URL 正确编码",
           _npm_api_url("@types/node") == "https://registry.npmjs.org/%40types%2Fnode"
           and _npm_api_url("n8n") == "https://registry.npmjs.org/n8n")
+    gh_hdr = _build_headers("https://api.github.com/repos/langgenius/dify", {"GITHUB_TOKEN": "ghp_test_tok"})
+    other_hdr = _build_headers("https://registry.npmjs.org/n8n", {"GITHUB_TOKEN": "ghp_test_tok"})
+    check(u"GITHUB_TOKEN 仅注入 api.github.com 不泄露第三方",
+          gh_hdr.get("Authorization") == "Bearer ghp_test_tok" and "Authorization" not in other_hdr)
 
     if not offline:
         for label, call in (
