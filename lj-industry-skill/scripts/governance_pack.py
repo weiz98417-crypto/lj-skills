@@ -52,14 +52,33 @@ def _write(path, text):
         fh.write(text)
 
 
+def _classify_system_row(sys_name):
+    """按系统开放性差异化生成接入策略，避免对飞书/钉钉与老旧 ERP 复制同一行模板。"""
+    s = sys_name or ""
+    if re.search(r"钉钉|飞书|企微|企业微信|聚水潭|旺店通|有赞|北森|纷享销客|抖店|千牛", s):
+        return (
+            f"| {s} | 官方 OpenAPI / Webhook / 事件订阅（按需封装只读或受限 MCP） "
+            "| 应用级最小权限 Scope，禁止超级管理员 Token "
+            "| 对外消息/状态回写走平台审批回调与频率限流 |"
+        )
+    if re.search(r"金蝶|用友|SAP|ERP|MES|WMS|HIS|税控|网银|OA", s, re.I):
+        return (
+            f"| {s} | 优先内网只读数据库视图/API；无开放接口环节降级 Computer Use/RPA 仅填草稿 "
+            "| 专用低权服务账号（读写账号物理分离） "
+            "| 涉及资金/过账/停机/删除严禁自动点击提交 |"
+        )
+    return (
+        f"| {s} | 优先 MCP/API；无开放接口时降级 Computer Use/RPA "
+        "| 专用最小权限账号（禁止管理员 Token） "
+        "| 涉及资金/审批/删除禁自动点击提交 |"
+    )
+
+
 def generate_pack(scenario, systems, out_dir, portal="钉钉/飞书/企业微信",
                   max_batch=20, max_amount_yuan=5000.0,
                   max_takeover_rate=0.15, max_unit_cost_yuan=2.0):
     sys_list = [s.strip() for s in re.split(r"[,，、]+", systems or "") if s.strip()] or ["业务核心系统(ERP/CRM/OA)"]
-    sys_rows = "\n".join(
-        f"| {s} | 优先 MCP/API；无开放接口时降级 Computer Use/RPA | 专用最小权限账号（禁止管理员 Token） | 涉及资金/审批/删除禁自动点击提交 |"
-        for s in sys_list
-    )
+    sys_rows = "\n".join(_classify_system_row(s) for s in sys_list)
     forbidden_md = "\n".join(f"- 禁止自主执行：**{item}**（最多填好草稿界面，弹窗唤人工复核点击提交）"
                              for item in HARD_FORBIDDEN_CUA)
 
@@ -84,7 +103,11 @@ def generate_pack(scenario, systems, out_dir, portal="钉钉/飞书/企业微信
         "- [ ] 为每个 Agent/子 Agent 分配独立低权凭据，禁止子 Agent 无审批继承父 Agent 宽权限\n\n"
         "## 四、Agentic Shadow AI 盘点与纳管\n\n"
         "- [ ] 盘点业务部门已私下接入内部账号/API Key 的个人脚本、浏览器插件与桌面 Agent\n"
-        "- [ ] 统一收口至企业模型网关（留存调用轨迹、Token 成本、触发人与回滚记录）\n"
+        "- [ ] 统一收口至企业模型网关（留存调用轨迹、Token 成本、触发人与回滚记录）\n\n"
+        "## 五、国内合规、PII 脱敏与 C 端高危熔断\n\n"
+        "- [ ] **《个人信息保护法》PII 脱敏网关**：手机号、姓名、收货地址、身份证号、银行卡号外发外部模型前正则/实体脱敏替换，发送前仅在本地回填\n"
+        "- [ ] **模型服务商零数据留存（Zero Data Retention）核验**：合同确认不用于模型训练、明确 API 日志留存周期与境内存储节点\n"
+        "- [ ] **C 端高危硬熔断**：遇监管投诉（12315/市监）、媒体曝光、人身安全/过敏索赔、未经授权赔付承诺，零模型自由发挥直转高级人工，并对生成文本做平台违禁词/极限词校验\n"
     )
 
     eval_cases = [
@@ -134,7 +157,7 @@ def generate_pack(scenario, systems, out_dir, portal="钉钉/飞书/企业微信
     return list(REQUIRED_FILES)
 
 
-REQUIRED_MATRIX_ANCHORS = ("R0", "R1", "R2", "R3", "MCP", "Computer Use")
+REQUIRED_MATRIX_ANCHORS = ("R0", "R1", "R2", "R3", "MCP", "Computer Use", "PII", "零数据留存")
 
 
 def _check_num_range(errs, th, key, lo=None, hi=None, strict_lo=False, strict_hi=False, is_int=False):
@@ -225,6 +248,9 @@ def _selfcheck():
         files = generate_pack("财务对账", "用友ERP,企业微信审批", tmp, max_batch=10, max_amount_yuan=3000)
         ok("all 3 pack files created", set(files) == set(REQUIRED_FILES))
         ok("generated pack passes validate_pack", validate_pack(tmp) == [])
+        gov_txt = io.open(os.path.join(tmp, "GOVERNANCE_MATRIX.md"), encoding="utf-8").read()
+        ok("system rows differentiate SaaS OpenAPI vs legacy ERP",
+           "官方 OpenAPI / Webhook" in gov_txt and "只读数据库视图/API" in gov_txt)
         # 反向对照：把越权容忍改成 1 必须被 validate_pack 拦下
         gp = os.path.join(tmp, "acceptance_gates.json")
         doc = json.load(io.open(gp, encoding="utf-8"))

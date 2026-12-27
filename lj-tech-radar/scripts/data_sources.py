@@ -600,6 +600,18 @@ def mode_selfcheck(argv):
     other_hdr = _build_headers("https://registry.npmjs.org/n8n", {"GITHUB_TOKEN": "ghp_test_tok"})
     check(u"GITHUB_TOKEN 仅注入 api.github.com 不泄露第三方",
           gh_hdr.get("Authorization") == "Bearer ghp_test_tok" and "Authorization" not in other_hdr)
+    sample_atom = (
+        b'<?xml version="1.0" encoding="UTF-8"?>'
+        b'<feed xmlns="http://www.w3.org/2005/Atom">'
+        b'<entry><title>v1.21.1</title><updated>2026-12-25T04:21:58Z</updated>'
+        b'<link href="https://github.com/langgenius/dify/releases/tag/1.21.1"/></entry></feed>'
+    )
+    a_row, a_err = _parse_github_atom(sample_atom, "langgenius/dify", "2026-12-27T12:00:00Z")
+    check(u"GitHub releases.atom 降级解析正确",
+          a_err is None and a_row is not None
+          and a_row.get("latest_release") == "v1.21.1"
+          and a_row.get("days_since_release") == 2
+          and a_row.get("fallback") == "releases.atom")
 
     if not offline:
         for label, call in (
@@ -719,6 +731,48 @@ def _days_since(iso_str, as_of_dt):
         return None
 
 
+def _parse_github_atom(xml_bytes, slug, fetched_at, http_status=200, elapsed=0.0, hdr=None):
+    """零依赖解析 GitHub public releases.atom（不占 REST API 60 次/时限额），提取最新 Release 与发布时间。"""
+    import xml.etree.ElementTree as ET
+    try:
+        root = ET.fromstring(xml_bytes)
+    except Exception as exc:
+        return None, u"Atom XML 解析失败：%s" % exc
+    ns = {"a": "http://www.w3.org/2005/Atom"}
+    entry = root.find("a:entry", ns)
+    if entry is None:
+        return None, u"releases.atom 无可用 Release 条目"
+    title = (entry.findtext("a:title", "", ns) or "").strip() or None
+    updated = (entry.findtext("a:updated", "", ns) or "").strip() or None
+    link_el = entry.find("a:link", ns)
+    link_href = (link_el.attrib.get("href", "") if link_el is not None else "").strip()
+    source_url = link_href if link_href.startswith(("http://", "https://")) else ("https://github.com/%s/releases" % slug)
+    as_of_dt = datetime.strptime(fetched_at, "%Y-%m-%dT%H:%M:%SZ")
+    hmap = hdr or {}
+    row = {
+        "repo": slug,
+        "archived": False,
+        "disabled": False,
+        "stars": None,
+        "open_issues": None,
+        "license": u"未标明（atom 降级）",
+        "pushed_at": updated,
+        "days_since_push": _days_since(updated, as_of_dt),
+        "latest_release": title,
+        "latest_release_at": updated,
+        "days_since_release": _days_since(updated, as_of_dt),
+        "source_url": source_url,
+        "api_url": "https://github.com/%s/releases.atom" % slug,
+        "retrieved_at": fetched_at,
+        "http_status": http_status,
+        "bytes": len(xml_bytes),
+        "elapsed_s": round(elapsed, 3),
+        "pin": (hmap.get("ETag") or u"sha256:%s" % short_sha256(xml_bytes)).strip('"')[:16],
+        "fallback": "releases.atom",
+    }
+    return row, None
+
+
 def _fetch_github_data(repo_slug):
     slug = (repo_slug or "").strip().strip("/")
     if not re.match(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$", slug):
@@ -735,6 +789,14 @@ def _fetch_github_data(repo_slug):
     if st == 404:
         return None, EXIT_MISS, u"未命中：GitHub 仓库 %s 返回 404（访问日期 %s）" % (slug, fetched_at)
     if err or st != 200 or not body:
+        # REST API 受阻（典型为无 Token 触发 HTTP 403 限流）时自动降级抓取公开 releases.atom
+        atom_url = "https://github.com/%s/releases.atom" % slug
+        a_st, a_body, a_hdr, a_el, a_err = http_get(atom_url, 20)
+        if not a_err and a_st == 200 and a_body:
+            atom_row, atom_parse_err = _parse_github_atom(a_body, slug, stamp_now(), a_st, a_el, a_hdr)
+            if atom_row is not None:
+                return atom_row, EXIT_OK, None
+            err = u"%s；atom 降级失败：%s" % (err or u"空响应", atom_parse_err)
         return None, EXIT_CHANNEL, u"通道受阻：%s → HTTP %s（%s）" % (repo_url, st, err or u"空响应")
     try:
         meta = json.loads(body.decode("utf-8", "replace"))

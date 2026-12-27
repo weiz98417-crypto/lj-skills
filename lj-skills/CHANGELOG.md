@@ -1,5 +1,17 @@
 # lj-skills 更新日志
 
+## v2.13.0（2026-12-27）
+
+面向 2026 年底国内企业真实上线质量标准，补齐资产包质量门禁、GitHub 限流降级通道、净收益口径分级与国内安全合规硬条款。
+
+### 改动
+
+- **`scaffold_gen.py` 新增 `verify` 质量门禁**：编译后拦截未填占位词（`必填通过标准` / `示例正常业务输入` / `典型历史工单/文档`）、拦截默认 `strip/splitlines` 空壳、要求 `agent` / `python` 包 ≥6 条且 ≥3 类业务评测并实跑通过；国内无代码蓝图新增数据源接入表、多维表格字段定义表、国内合规熔断条款与 `approval-card.example.json`。
+- **`calc_roi.py` 三档口径与净收益核算**：区分 `sample-/example-`（默认拒算）、`est-/target-`（标 `estimated_target_not_measured`）、实测样本（`real_measured`），并支持 `--monthly-tool-cost`、`--takeover-rate`、`--realization-factor` 输出毛节省与净节省对照。
+- **`data_sources.py` GitHub `releases.atom` 无 Token 降级**：REST API 返回 `403` 等非 `404` 通道错误时，自动降级解析公开 `releases.atom`（零依赖、不耗 60 次/时限额），打通 Dify / RAGFlow / FastGPT / Ollama 实时活态核验。
+- **`governance_pack.py` 系统分型与国内合规条款**：按现代国内协同/SaaS（OpenAPI/Webhook）与老旧 ERP/MES（只读视图 + RPA 兜底）生成差异化接入策略；补齐《个人信息保护法》PII 脱敏网关、零数据留存合同核验与 C 端高危硬熔断校验。
+- **`lj-efficiency-skill/SKILL.md` 固化两段式交付要求**：规定编译后必须深填并通过 `scaffold_gen.py verify` 方可交付。
+
 ## v2.12.3（2026-12-27）
 
 基于真实 `claude -p` 端到端对话实战发现的两处体验与数据口径隐患做根因调整。

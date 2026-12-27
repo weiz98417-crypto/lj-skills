@@ -180,18 +180,54 @@ def _render_domestic_blueprint(name, host, steps):
         "dify": "Dify Workflow（直接导入同目录 `workflow.yml`，参数校验走代码节点，知识库接入复杂文档时优先配 RAGFlow）",
         "n8n": "n8n Pipeline（直接导入同目录 `workflow.json`，定时/Webhook 触发 + 确定性数据映射 + 人工复核节点）",
     }[host]
-    rows = "\n".join(f"| {i} | {st} | {_classify_step_executor(st)} |" for i, st in enumerate(steps, 1))
+    rows = "\n".join(f"| {i} | {st} | {_classify_step_executor(st)} | 必填通过标准 |" for i, st in enumerate(steps, 1))
     return (
         f"# {name} · {host} 实施蓝图\n\n"
         f"> 推荐装配方式：{host_tips}\n\n"
-        "## 步骤拆分（能用规则/公式解决的绝不调大模型）\n\n"
-        "| 序号 | 环节 | 建议执行层 |\n"
-        "|---:|---|---|\n"
+        "## 一、国内数据源接入方式\n\n"
+        "| 接入模式 | 适用系统 | 本流程选型与配置 |\n"
+        "|---|---|---|\n"
+        "| OpenAPI / Webhook | 飞书 / 钉钉 / 企业微信 / 聚水潭 / 旺店通等开放平台 | 待填具体接口与同步频率 |\n"
+        "| 定时导出 CSV 监听 | 抖店飞鸽 / 千牛 / 拼多多后台等无免费直连 API 的平台 | 待填导出路径与去重主键 |\n"
+        "| 影刀 / 国产 RPA 兜底 | 无开放接口且必须读界面的老旧内部系统 | 仅做只读抓取与草稿回填，严禁自动点击提交 |\n\n"
+        "## 二、步骤拆分（能用规则/公式解决的绝不调大模型）\n\n"
+        "| 序号 | 环节 | 建议执行层 | 验收判据 |\n"
+        "|---:|---|---|---|\n"
         f"{rows}\n\n"
-        "## 上线前两步验收\n\n"
-        "1. 打开 `eval/eval_cases.csv`（Excel 可直接编辑），填入 5–10 条历史真实样例并逐条核对通过率（目标 ≥90%，关键字段零编造）；\n"
-        "2. 连续记录 3 个工作日改造前与 2 周改造后数据至 `baseline/baseline.csv`，运行 `python baseline/calc_roi.py` 输出真实可审计的提效数据。\n"
+        "## 三、多维表格 / 流程字段定义表\n\n"
+        "| 字段名 | 字段类型 | 确定性公式 / AI Prompt 要点 | 归属环节 |\n"
+        "|---|---|---|---|\n"
+        "| 待填具体业务主键（如工单号） | 文本（唯一去重键） | 幂等去重校验，禁止重复入表 | 输入校验 |\n"
+        "| 待填分类/风险标签字段 | 单选 / AI 字段 | 仅输出枚举标签并附判定依据 | 语义分类 |\n"
+        "| 待填人工复核状态 | 单选（待复核/已通过/驳回） | 审批卡片点击回写，未通过禁对外发送 | 人工审批门 |\n\n"
+        "## 四、国内合规与高危硬熔断规则\n\n"
+        "- **PII 脱敏**：手机号、姓名、收货地址、证件号发往外部模型前先脱敏替换，发送前本地回填。\n"
+        "- **高危熔断**：遇监管投诉（12315/市监）、媒体曝光、人身安全/过敏索赔、超额赔付或违禁词，零模型自由发挥，直接转高级人工。\n"
+        "- **权限与审批**：对外发送与资金承诺统一经 `approval-card.example.json` 对应审批卡片人工确认。\n\n"
+        "## 五、上线前两步验收\n\n"
+        "1. 打开 `eval/eval_cases.csv`（Excel 可直接编辑），填入至少 6 条历史真实样例（覆盖常规、脏数据、高危熔断）并跑通 `python scripts/scaffold_gen.py verify <本目录>`；\n"
+        "2. 连续记录 3 个工作日改造前与 2 周改造后数据至 `baseline/baseline.csv`，运行 `python baseline/calc_roi.py --monthly-tool-cost <月工具费> --takeover-rate <接管率>` 输出毛/净收益。\n"
     )
+
+
+def _render_approval_card(name, host):
+    return json.dumps({
+        "host": host,
+        "card_title": f"[待人工复核] {name}",
+        "security_tier": "R3_HITL",
+        "fields": {
+            "biz_id": "{{record_id}}",
+            "risk_level": "{{risk_tag}}",
+            "draft_reply": "{{draft_text}}",
+            "pii_masked": True,
+            "evidence_ref": "{{source_ref}}",
+        },
+        "actions": [
+            {"id": "approve", "label": "确认通过并执行", "style": "primary", "require_role": "业务复核人"},
+            {"id": "reject", "label": "驳回并转人工处理", "style": "danger", "require_reason": True},
+        ],
+        "note": "默认阻断自动发送；须经平台回调验签后回写状态并落盘审计日志。",
+    }, ensure_ascii=False, indent=2) + "\n"
 
 
 def _render_eval_runner():
@@ -218,15 +254,19 @@ def _render_eval_runner():
 def _render_baseline_calc():
     return (
         "#!/usr/bin/env python3\n"
-        '"""基线前后对照与 ROI 统计器：读 baseline.csv，默认排除 sample-/example- 预置样例行，防虚假年化金额污染。"""\n\n'
+        '"""基线前后对照与 ROI 统计器：区分样例/目标估算/实测三档口径，并输出毛节省与扣费净节省。"""\n\n'
         "import argparse, csv, io, json, os\n"
         "ap = argparse.ArgumentParser()\n"
         "ap.add_argument('--hourly-rate', type=float, default=100.0, help='工时单价（元/小时，默认假设值，建议换真实薪资口径）')\n"
         "ap.add_argument('--monthly-runs', type=float, default=20.0, help='每月执行次数（默认假设值）')\n"
+        "ap.add_argument('--monthly-tool-cost', type=float, default=0.0, help='月度工具订阅与 API 成本（元/月）')\n"
+        "ap.add_argument('--takeover-rate', type=float, default=0.0, help='异常人工接管返工率（0~1，按 1.1x 原工时扣回）')\n"
+        "ap.add_argument('--realization-factor', type=float, default=1.0, help='排班刚性折现系数（0~1，默认 1.0）')\n"
         "ap.add_argument('--include-examples', action='store_true', help='仅用于试算时显式纳入 sample-/example- 样例行')\n"
         "ns = ap.parse_args()\n"
         "p = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'baseline.csv')\n"
         "real_rows = {'before': [], 'after': []}\n"
+        "est_rows = {'before': [], 'after': []}\n"
         "ex_rows = {'before': [], 'after': []}\n"
         "with io.open(p, encoding='utf-8-sig', newline='') as fh:\n"
         "    for r in csv.DictReader(fh):\n"
@@ -240,14 +280,20 @@ def _render_baseline_calc():
         "        tid = (r.get('task_id') or '').strip().lower()\n"
         "        if tid.startswith(('sample-', 'example-')):\n"
         "            ex_rows[st].append(tup)\n"
+        "        elif tid.startswith(('est-', 'target-')):\n"
+        "            est_rows[st].append(tup)\n"
         "        else:\n"
         "            real_rows[st].append(tup)\n"
         "has_real = bool(real_rows['before']) and bool(real_rows['after'])\n"
+        "has_est = bool(est_rows['before']) and bool(est_rows['after'])\n"
         "ex_total = len(ex_rows['before']) + len(ex_rows['after'])\n"
+        "est_total = len(est_rows['before']) + len(est_rows['after'])\n"
         "if has_real:\n"
-        "    active = real_rows\n"
-        "    status = 'real_measured'\n"
-        "    warning = None\n"
+        "    active, status, warning = real_rows, 'real_measured', None\n"
+        "elif has_est:\n"
+        "    active = est_rows\n"
+        "    status = 'estimated_target_not_measured'\n"
+        "    warning = '当前仅含 est-/target- 目标估算行，并非线上实测读数；正式汇报须以连续多日实测数据替换。'\n"
         "elif ns.include_examples and ex_rows['before'] and ex_rows['after']:\n"
         "    active = ex_rows\n"
         "    status = 'example_simulation'\n"
@@ -257,26 +303,117 @@ def _render_baseline_calc():
         "    status = 'example_only_not_for_reporting'\n"
         "    warning = 'baseline.csv 尚无真实改造前后样本（已跳过预置样例行）。请先填入真实 before/after 读数，或加 --include-examples 试算。'\n"
         "def avg(xs, i): return round(sum(x[i] for x in xs) / len(xs), 2) if xs else None\n"
+        "tk_rate = max(0.0, min(1.0, float(ns.takeover_rate)))\n"
+        "rf = max(0.0, min(1.0, float(ns.realization_factor)))\n"
         "b_m, a_m = avg(active['before'], 0), avg(active['after'], 0)\n"
         "saved_min = round(b_m - a_m, 2) if (b_m is not None and a_m is not None) else None\n"
         "saved_pct = round((b_m - a_m) / b_m * 100.0, 1) if (b_m and a_m is not None and b_m > 0) else None\n"
-        "monthly_yuan = round((saved_min / 60.0) * ns.hourly_rate * ns.monthly_runs, 2) if saved_min is not None else None\n"
-        "annual_yuan = round(monthly_yuan * 12.0, 2) if monthly_yuan is not None else None\n"
+        "gross_m = round((saved_min / 60.0) * ns.hourly_rate * ns.monthly_runs, 2) if saved_min is not None else None\n"
+        "gross_y = round(gross_m * 12.0, 2) if gross_m is not None else None\n"
+        "tk_cost_m = round(tk_rate * ((b_m * 1.1) / 60.0) * ns.hourly_rate * ns.monthly_runs, 2) if b_m is not None else None\n"
+        "net_m = round((gross_m - tk_cost_m) * rf - float(ns.monthly_tool_cost), 2) if (gross_m is not None and tk_cost_m is not None) else None\n"
+        "net_y = round(net_m * 12.0, 2) if net_m is not None else None\n"
         "out = {\n"
         "    'data_status': status,\n"
         "    'real_before_samples': len(real_rows['before']), 'real_after_samples': len(real_rows['after']),\n"
+        "    'estimated_rows_skipped': est_total if status == 'real_measured' else 0,\n"
         "    'example_rows_skipped': 0 if status == 'example_simulation' else ex_total,\n"
         "    'before_avg_minutes': b_m, 'after_avg_minutes': a_m,\n"
         "    'saved_minutes_per_run': saved_min, 'time_saved_pct': saved_pct,\n"
         "    'before_avg_rework': avg(active['before'], 1), 'after_avg_rework': avg(active['after'], 1),\n"
         "    'hourly_rate_yuan': ns.hourly_rate, 'monthly_runs': ns.monthly_runs,\n"
-        "    'monthly_saved_yuan': monthly_yuan, 'annual_saved_yuan': annual_yuan,\n"
-        "    'caveat': '默认工时单价与月频次为假设值，对外汇报请替换为真实薪资与实测频次。',\n"
+        "    'monthly_tool_cost_yuan': float(ns.monthly_tool_cost), 'takeover_rate': tk_rate, 'realization_factor': rf,\n"
+        "    'gross_monthly_saved_yuan': gross_m, 'gross_annual_saved_yuan': gross_y,\n"
+        "    'takeover_monthly_cost_yuan': tk_cost_m,\n"
+        "    'net_monthly_saved_yuan': net_m, 'net_annual_saved_yuan': net_y,\n"
+        "    'monthly_saved_yuan': net_m, 'annual_saved_yuan': net_y,\n"
+        "    'caveat': '默认工时单价与月频次为假设值，净节省已扣减工具费/接管返工与排班折现，正式立项须换真实财务口径。',\n"
         "}\n"
         "if warning:\n"
         "    out['warning'] = warning\n"
         "print(json.dumps(out, ensure_ascii=False, indent=2))\n"
     )
+
+
+PLACEHOLDER_TOKENS = ("必填通过标准", "示例正常业务输入", "典型历史工单/文档", "待填具体业务")
+
+
+def verify_package(pkg_dir):
+    """质量门禁：拒绝未做业务深填的空壳脚手架，确保交付物具备真实判据、逻辑与评测用例。"""
+    import csv as _csv, subprocess as _sp
+    errs = []
+    if not os.path.isdir(pkg_dir):
+        return [f"目录不存在：{pkg_dir}"]
+    scan_rels = ("SKILL.md", "WORKFLOW_BLUEPRINT.md", "scripts/run_workflow.py", "eval/cases.jsonl", "eval/eval_cases.csv")
+    for rel in scan_rels:
+        fp = os.path.join(pkg_dir, rel.replace("/", os.sep))
+        if not os.path.isfile(fp):
+            continue
+        txt = io.open(fp, encoding="utf-8-sig", errors="replace").read()
+        hits = [tok for tok in PLACEHOLDER_TOKENS if tok in txt]
+        if hits:
+            errs.append(f"{rel} 仍残留未填占位词：{', '.join(hits)}")
+
+    is_agent = os.path.isfile(os.path.join(pkg_dir, "SKILL.md"))
+    is_domestic = os.path.isfile(os.path.join(pkg_dir, "WORKFLOW_BLUEPRINT.md"))
+    if not is_agent and not is_domestic:
+        errs.append("目录既无 SKILL.md 也无 WORKFLOW_BLUEPRINT.md，非合法资产包")
+        return errs
+
+    if is_agent:
+        rw = os.path.join(pkg_dir, "scripts", "run_workflow.py")
+        if not os.path.isfile(rw):
+            errs.append("缺 scripts/run_workflow.py")
+        else:
+            rw_txt = io.open(rw, encoding="utf-8", errors="replace").read()
+            eff_lines = [ln for ln in rw_txt.splitlines() if ln.strip() and not ln.strip().startswith("#")]
+            if "'line_count': len(lines)" in rw_txt and len(eff_lines) < 25:
+                errs.append("scripts/run_workflow.py 仍为默认 strip/splitlines 空壳，须补齐真实业务逻辑与熔断规则")
+        cp = os.path.join(pkg_dir, "eval", "cases.jsonl")
+        if not os.path.isfile(cp):
+            errs.append("缺 eval/cases.jsonl")
+        else:
+            rows = []
+            try:
+                for idx, ln in enumerate(io.open(cp, encoding="utf-8"), 1):
+                    s = ln.strip()
+                    if s:
+                        rows.append(json.loads(s))
+            except Exception as exc:
+                errs.append(f"eval/cases.jsonl 解析失败：{exc}")
+            kinds = {str(r.get("kind") or "").strip().lower() for r in rows if isinstance(r, dict) and r.get("kind")}
+            if len(rows) < 6:
+                errs.append(f"eval/cases.jsonl 用例不足（当前 {len(rows)} 条，至少需要 6 条真实业务用例）")
+            if len(kinds) < 3:
+                errs.append(f"eval/cases.jsonl 类别覆盖不足（当前 {sorted(kinds)}，至少需覆盖 3 类，如 normal/dirty_edge/adversarial_risk）")
+        ev_py = os.path.join(pkg_dir, "eval", "run_eval.py")
+        if not os.path.isfile(ev_py):
+            errs.append("缺 eval/run_eval.py")
+        else:
+            p = _sp.run([sys.executable, ev_py], cwd=pkg_dir, stdout=_sp.PIPE, stderr=_sp.PIPE)
+            out_s = (p.stdout or b"").decode("utf-8", "replace")
+            if p.returncode != 0:
+                errs.append(f"eval/run_eval.py 执行未通过（rc={p.returncode}）：{out_s.strip()[-200:]}")
+            m = re.search(r"EVAL passed=(\d+)/(\d+)", out_s)
+            if not m or int(m.group(1)) < 6:
+                errs.append(f"eval/run_eval.py 实跑通过数不足 6（输出：{out_s.strip()[-120:]}）")
+
+    if is_domestic:
+        bp_txt = io.open(os.path.join(pkg_dir, "WORKFLOW_BLUEPRINT.md"), encoding="utf-8", errors="replace").read()
+        for kw, label in (("字段名", "字段定义表"), ("数据源", "数据源接入说明")):
+            if kw not in bp_txt:
+                errs.append(f"WORKFLOW_BLUEPRINT.md 缺{label}")
+        if ("熔断" not in bp_txt) and ("硬规则" not in bp_txt):
+            errs.append("WORKFLOW_BLUEPRINT.md 缺高危熔断/硬规则说明")
+        ec = os.path.join(pkg_dir, "eval", "eval_cases.csv")
+        if not os.path.isfile(ec):
+            errs.append("缺 eval/eval_cases.csv")
+        else:
+            with io.open(ec, encoding="utf-8-sig", newline="") as fh:
+                n_rows = max(0, sum(1 for _ in _csv.reader(fh)) - 1)
+            if n_rows < 6:
+                errs.append(f"eval/eval_cases.csv 样例不足（当前 {n_rows} 行，至少需要 6 行真实业务用例）")
+    return errs
 
 
 def compile_package(name, host, out_dir, steps=None, explicit_slug=""):
@@ -330,6 +467,9 @@ def compile_package(name, host, out_dir, steps=None, explicit_slug=""):
         elif host == "dify":
             _write(os.path.join(out_dir, "workflow.yml"), gen_dify(name))
             created.append("workflow.yml")
+        elif host in ("feishu", "dingtalk", "coze"):
+            _write(os.path.join(out_dir, "approval-card.example.json"), _render_approval_card(name, host))
+            created.append("approval-card.example.json")
         _write(os.path.join(out_dir, "eval", "eval_cases.csv"),
                "case_id,category,input_summary,expected_result,actual_pass,notes\n"
                "E01,常规高频,典型历史工单/文档,字段齐全且无编造,,\n"
@@ -385,11 +525,54 @@ def _selfcheck():
         ok("generated baseline/calc_roi.py computes time_saved_pct and annual_saved_yuan",
            bs_doc.get("data_status") == "example_simulation"
            and bs_doc.get("time_saved_pct") == 73.3 and bs_doc.get("annual_saved_yuan") == 15840.0)
-        # 4. 国内办公宿主 feishu 包
+        # 4. verify 门禁必须拦截刚 compile 出的未深填骨架，并放行深填后的完整包
+        ok("verify_package rejects freshly compiled unfilled agent skeleton",
+           bool(verify_package(agent_dir)))
+        # 5. 国内办公宿主 feishu 包
         feishu_dir = os.path.join(tmp, "feishu_pkg")
         files_f = compile_package("客诉分流", "feishu", feishu_dir, ["清洗工单", "自动分类", "人工确认回复"])
-        ok("feishu package emits blueprint + Excel CSV eval",
-           "WORKFLOW_BLUEPRINT.md" in files_f and "eval/eval_cases.csv" in files_f)
+        ok("feishu package emits blueprint + approval card + Excel CSV eval",
+           "WORKFLOW_BLUEPRINT.md" in files_f and "approval-card.example.json" in files_f and "eval/eval_cases.csv" in files_f)
+        ok("verify_package rejects unfilled feishu skeleton", bool(verify_package(feishu_dir)))
+        # 6. calc_roi.py 口径分级与净收益扣除
+        with io.open(os.path.join(agent_dir, "baseline", "baseline.csv"), "a", encoding="utf-8", newline="\n") as fh:
+            fh.write("2026-12-27,before,est-1,10,1,估算\n2026-12-27,after,est-1,4,0,估算\n")
+        p_est = subprocess.run([sys.executable, os.path.join(agent_dir, "baseline", "calc_roi.py"),
+                                "--hourly-rate", "60", "--monthly-runs", "100", "--monthly-tool-cost", "1000"],
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        est_doc = json.loads(p_est.stdout.decode("utf-8", "replace")) if p_est.returncode == 0 else {}
+        ok("calc_roi.py marks est- rows as estimated_target_not_measured and deducts tool cost",
+           est_doc.get("data_status") == "estimated_target_not_measured"
+           and est_doc.get("gross_monthly_saved_yuan") == 600.0
+           and est_doc.get("net_monthly_saved_yuan") == -400.0)
+        # 7. 深填夹具必须通过 verify_package
+        filled_dir = os.path.join(tmp, "filled_agent")
+        compile_package("客诉分流", "agent", filled_dir, ["校验工单", "分类打标", "人工发送"])
+        _write(os.path.join(filled_dir, "SKILL.md"),
+               "---\nname: cs-test\ndescription: test\n---\n# 客诉分流\n| 1 | 校验 | 规则 | 主键去重 100% |\n")
+        rich_py = "\n".join([
+            "import json, re, sys",
+            "RISK_KW = ('12315', '过敏')",
+            "def run_pipeline(raw_text):",
+            "    s = (raw_text or '').strip()",
+            "    if not s: return {'ok': False, 'tier': 'DROP', 'reason': 'empty'}",
+            "    masked = re.sub(r'1[3-9]\\d{9}', '[PHONE]', s)",
+            "    hit = [k for k in RISK_KW if k in s]",
+            "    if hit: return {'ok': True, 'tier': 'R3_HITL', 'masked': masked, 'risk': hit}",
+            "    return {'ok': True, 'tier': 'R1_DRAFT', 'masked': masked}",
+        ] + [f"_PAD_{i} = {i}" for i in range(20)]) + "\n"
+        _write(os.path.join(filled_dir, "scripts", "run_workflow.py"), rich_py)
+        rich_cases = [
+            {"id": "c1", "kind": "normal", "input": "订单A申请退货", "expect_ok": True},
+            {"id": "c2", "kind": "normal", "input": "订单B申请换码", "expect_ok": True},
+            {"id": "c3", "kind": "dirty_edge", "input": "   ", "expect_ok": False},
+            {"id": "c4", "kind": "dirty_edge", "input": "", "expect_ok": False},
+            {"id": "c5", "kind": "risk", "input": "我要投诉12315", "expect_ok": True},
+            {"id": "c6", "kind": "risk", "input": "用了过敏红肿", "expect_ok": True},
+        ]
+        _write(os.path.join(filled_dir, "eval", "cases.jsonl"),
+               "\n".join(json.dumps(c, ensure_ascii=False) for c in rich_cases) + "\n")
+        ok("verify_package passes deeply filled agent package", verify_package(filled_dir) == [])
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -404,6 +587,20 @@ def main(argv=None):
     args_in = list(sys.argv[1:] if argv is None else argv)
     if "--selfcheck" in args_in:
         return _selfcheck()
+
+    if args_in and args_in[0] == "verify":
+        ap = argparse.ArgumentParser(description="校验编译产出的资产包是否已完成业务深填（非空壳骨架）")
+        ap.add_argument("cmd")
+        ap.add_argument("dir")
+        ns = ap.parse_args(args_in)
+        errs = verify_package(ns.dir)
+        if errs:
+            _emit(f"VERIFY FAIL {ns.dir} ({len(errs)} issues):")
+            for e in errs:
+                _emit(f"  ✘ {e}")
+            return 1
+        _emit(f"VERIFY PASS {ns.dir}")
+        return 0
 
     if args_in and args_in[0] == "compile":
         ap = argparse.ArgumentParser(description="将诊断工作流编译为可运行多宿主资产包")

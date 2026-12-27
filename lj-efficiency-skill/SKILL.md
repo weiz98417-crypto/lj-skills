@@ -432,7 +432,7 @@ jq '.checkpoints_passed += ["implementation_planned"]' \
 - `references/tech-stack-guide.md`：工具清单（**搜索起点，非推荐清单**）
 - `references/workflow-ai-samples.md`：厂商官方定价页与文档的素材层（原子条目的原文在这里，含使用纪律与已知盲区）
 - `references/output-templates.md`：诊断报告与架构方案两份样板（字段名与闸口对齐）；出稿前读
-- `references/atoms-workflow-ai.jsonl`：上面那层拆成的知识原子，一行一条。检索统一走 `python scripts/gate.py query search --q "<关键词>" --limit 5`（自动标记过期项）；**按用户真实宿主直接编译可运行交付包**走 `python scripts/scaffold_gen.py compile --name "<流程名>" --host agent|feishu|dingtalk|coze|dify|n8n|python --out <目录> --steps "<步骤1,步骤2>"`（本地 Agent 宿主直接出 `SKILL.md` + 确定性脚本 + MCP 模板 + 自动 Eval + 基线追踪器；国内办公宿主出平台配置蓝图 + Excel 评测/基线表）；每条原子带原文原话、发布方、可回访链接、访问日期、能不能当行业基准、失效条件；引用要标编号，复核走 `python scripts/gate.py atoms`
+- `references/atoms-workflow-ai.jsonl`：上面那层拆成的知识原子，一行一条。检索统一走 `python scripts/gate.py query search --q "<关键词>" --limit 5`（自动标记过期项）；**按用户真实宿主直接编译可运行交付包**走 `python scripts/scaffold_gen.py compile --name "<流程名>" --host agent|feishu|dingtalk|coze|dify|n8n|python --out <目录> --steps "<步骤1,步骤2>"`，**禁止把未深填占位符或 2 条假 eval 的空壳直接交付**：编译后必须补齐业务字段与判据、真实预处理/高危熔断逻辑、至少 6 条覆盖正常/脏数据/合规对抗的用例，并跑通 `python scripts/scaffold_gen.py verify <目录>`（`rc=0`）；推荐名单中若 `stack_sync.py query` 显示 `unverified`，须联网核验并用 `stack_sync.py record` 写入快照或明示缺口。每条原子带原文原话、发布方、可回访链接、访问日期、能不能当行业基准、失效条件；引用要标编号，复核走 `python scripts/gate.py atoms`
 - `references/implementation-templates.md`：各层级实施模板
 - `references/workflow-templates.md`：岗位工作流模板库
 - `references/case-studies/index.md`：16个真实落地案例
