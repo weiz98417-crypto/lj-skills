@@ -6,7 +6,7 @@
   静态 Markdown 工具清单半年就过期（写死旧模型名与旧价格）。本脚本把「慢变量架构槽位」与
   「快变量工具活态/版本/价格」分离：
     · 清单在 stack-catalog.json（声明每个能力槽位的开源/国内闭源候选项与核验通道）；
-    · 快照默认落在运行态目录 LJ_STATE_DIR / ~/.lj-skills/stack-snapshot.json，绝不污染技能源码目录；
+    · 快照默认落在用户级共享缓存 LJ_STACK_SNAPSHOT / ~/.lj-skills/stack-snapshot.json（不随 LJ_STATE_DIR 漂移，也不污染技能源码目录）；
     · 国内网络优先：PyPI 国内镜像走标准 PEP 691 JSON Simple API，npm 走 npmmirror；
       GitHub 不可达时零报错降级为「保留上次快照 + 标 stale + 给出实时检索指令」；
     · 凡未配置 github/pypi/npm/pricing_key 任一自动化源键的条目（含国内闭源平台、zhipu-glm、openclaw），
@@ -39,9 +39,12 @@ SKILL_DIR = os.path.dirname(_HERE)
 DEFAULT_CATALOG = os.path.join(SKILL_DIR, "stack-catalog.json")
 
 
-def default_snapshot_path():
-    base = os.environ.get("LJ_STATE_DIR") or os.path.join(os.path.expanduser("~"), ".lj-skills")
-    return os.path.join(base, "stack-snapshot.json")
+def default_snapshot_path(env=None):
+    environ = os.environ if env is None else env
+    explicit = (environ.get("LJ_STACK_SNAPSHOT") or "").strip()
+    if explicit:
+        return explicit
+    return os.path.join(os.path.expanduser("~"), ".lj-skills", "stack-snapshot.json")
 
 
 DEFAULT_SNAPSHOT = default_snapshot_path()
@@ -428,6 +431,12 @@ def _selfcheck():
     ok("skip-fresh helper identifies fresh vs stale",
        entry_freshness({"retrieved_at": "2026-12-26T00:00:00Z"}, 14, "2026-12-27")[0] == "fresh"
        and entry_freshness({"retrieved_at": "2026-11-01T00:00:00Z"}, 14, "2026-12-27")[0] == "stale")
+    ok("LJ_STATE_DIR does not hijack global stack snapshot path",
+       default_snapshot_path({"LJ_STATE_DIR": "/tmp/isolated_state"})
+       == os.path.join(os.path.expanduser("~"), ".lj-skills", "stack-snapshot.json"))
+    ok("LJ_STACK_SNAPSHOT overrides default snapshot path",
+       default_snapshot_path({"LJ_STACK_SNAPSHOT": "/tmp/custom-stack.json"})
+       == "/tmp/custom-stack.json")
 
     misses = [n for n, passed in checks if not passed]
     _emit("[stack-sync-selfcheck] checks=%d misses=%d" % (len(checks), len(misses)))

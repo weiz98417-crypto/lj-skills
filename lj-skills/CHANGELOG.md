@@ -1,5 +1,14 @@
 # lj-skills 更新日志
 
+## v2.12.3（2026-12-27）
+
+基于真实 `claude -p` 端到端对话实战发现的两处体验与数据口径隐患做根因调整。
+
+### 改动
+
+- **`stack_sync.py` 解耦全局快照路径与 `LJ_STATE_DIR`**：默认快照固定读取 `~/.lj-skills/stack-snapshot.json`，仅当显式设置 `LJ_STACK_SNAPSHOT` 时才覆写，避免隔离会话状态目录时误把全局技术栈快照切空。
+- **`scaffold_gen.py` 给 `baseline/calc_roi.py` 增加样例行防污染闸**：默认跳过 `sample-` / `example-` 预置样例行并返回 `example_only_not_for_reporting`（年化节省金额为 `null`），避免直接拿默认 45→12 分钟套算高频场景产生失真金额；显式传入 `--include-examples` 可试算并标 `example_simulation`。
+
 ## v2.12.2（2026-12-27）
 
 基于真机实测与同条件基准对比发现的具体问题做根因修正。

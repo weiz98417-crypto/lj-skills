@@ -218,37 +218,64 @@ def _render_eval_runner():
 def _render_baseline_calc():
     return (
         "#!/usr/bin/env python3\n"
-        '"""基线前后对照与 ROI 统计器：读 baseline.csv，输出耗时节省、返工率及月/年化人工节省金额。"""\n\n'
+        '"""基线前后对照与 ROI 统计器：读 baseline.csv，默认排除 sample-/example- 预置样例行，防虚假年化金额污染。"""\n\n'
         "import argparse, csv, io, json, os\n"
         "ap = argparse.ArgumentParser()\n"
         "ap.add_argument('--hourly-rate', type=float, default=100.0, help='工时单价（元/小时，默认假设值，建议换真实薪资口径）')\n"
         "ap.add_argument('--monthly-runs', type=float, default=20.0, help='每月执行次数（默认假设值）')\n"
+        "ap.add_argument('--include-examples', action='store_true', help='仅用于试算时显式纳入 sample-/example- 样例行')\n"
         "ns = ap.parse_args()\n"
         "p = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'baseline.csv')\n"
-        "by_stage = {'before': [], 'after': []}\n"
+        "real_rows = {'before': [], 'after': []}\n"
+        "ex_rows = {'before': [], 'after': []}\n"
         "with io.open(p, encoding='utf-8-sig', newline='') as fh:\n"
         "    for r in csv.DictReader(fh):\n"
         "        st = (r.get('stage') or '').strip().lower()\n"
-        "        if st in by_stage:\n"
-        "            try:\n"
-        "                by_stage[st].append((float(r['minutes']), float(r.get('rework_rounds') or 0)))\n"
-        "            except ValueError:\n"
-        "                pass\n"
+        "        if st not in real_rows:\n"
+        "            continue\n"
+        "        try:\n"
+        "            tup = (float(r['minutes']), float(r.get('rework_rounds') or 0))\n"
+        "        except ValueError:\n"
+        "            continue\n"
+        "        tid = (r.get('task_id') or '').strip().lower()\n"
+        "        if tid.startswith(('sample-', 'example-')):\n"
+        "            ex_rows[st].append(tup)\n"
+        "        else:\n"
+        "            real_rows[st].append(tup)\n"
+        "has_real = bool(real_rows['before']) and bool(real_rows['after'])\n"
+        "ex_total = len(ex_rows['before']) + len(ex_rows['after'])\n"
+        "if has_real:\n"
+        "    active = real_rows\n"
+        "    status = 'real_measured'\n"
+        "    warning = None\n"
+        "elif ns.include_examples and ex_rows['before'] and ex_rows['after']:\n"
+        "    active = ex_rows\n"
+        "    status = 'example_simulation'\n"
+        "    warning = '当前仅按预置样例行试算，严禁直接用于正式立项或对外汇报。'\n"
+        "else:\n"
+        "    active = {'before': [], 'after': []}\n"
+        "    status = 'example_only_not_for_reporting'\n"
+        "    warning = 'baseline.csv 尚无真实改造前后样本（已跳过预置样例行）。请先填入真实 before/after 读数，或加 --include-examples 试算。'\n"
         "def avg(xs, i): return round(sum(x[i] for x in xs) / len(xs), 2) if xs else None\n"
-        "b_m, a_m = avg(by_stage['before'], 0), avg(by_stage['after'], 0)\n"
+        "b_m, a_m = avg(active['before'], 0), avg(active['after'], 0)\n"
         "saved_min = round(b_m - a_m, 2) if (b_m is not None and a_m is not None) else None\n"
         "saved_pct = round((b_m - a_m) / b_m * 100.0, 1) if (b_m and a_m is not None and b_m > 0) else None\n"
         "monthly_yuan = round((saved_min / 60.0) * ns.hourly_rate * ns.monthly_runs, 2) if saved_min is not None else None\n"
         "annual_yuan = round(monthly_yuan * 12.0, 2) if monthly_yuan is not None else None\n"
-        "print(json.dumps({\n"
-        "    'before_samples': len(by_stage['before']), 'after_samples': len(by_stage['after']),\n"
+        "out = {\n"
+        "    'data_status': status,\n"
+        "    'real_before_samples': len(real_rows['before']), 'real_after_samples': len(real_rows['after']),\n"
+        "    'example_rows_skipped': 0 if status == 'example_simulation' else ex_total,\n"
         "    'before_avg_minutes': b_m, 'after_avg_minutes': a_m,\n"
         "    'saved_minutes_per_run': saved_min, 'time_saved_pct': saved_pct,\n"
-        "    'before_avg_rework': avg(by_stage['before'], 1), 'after_avg_rework': avg(by_stage['after'], 1),\n"
+        "    'before_avg_rework': avg(active['before'], 1), 'after_avg_rework': avg(active['after'], 1),\n"
         "    'hourly_rate_yuan': ns.hourly_rate, 'monthly_runs': ns.monthly_runs,\n"
         "    'monthly_saved_yuan': monthly_yuan, 'annual_saved_yuan': annual_yuan,\n"
         "    'caveat': '默认工时单价与月频次为假设值，对外汇报请替换为真实薪资与实测频次。',\n"
-        "}, ensure_ascii=False, indent=2))\n"
+        "}\n"
+        "if warning:\n"
+        "    out['warning'] = warning\n"
+        "print(json.dumps(out, ensure_ascii=False, indent=2))\n"
     )
 
 
@@ -341,15 +368,23 @@ def _selfcheck():
         p_ev = subprocess.run([sys.executable, os.path.join(agent_dir, "eval", "run_eval.py")],
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         ok("generated eval/run_eval.py passes", p_ev.returncode == 0)
+        p_bs_def = subprocess.run([sys.executable, os.path.join(agent_dir, "baseline", "calc_roi.py"),
+                                   "--hourly-rate", "120", "--monthly-runs", "20"],
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        bs_def = json.loads(p_bs_def.stdout.decode("utf-8", "replace")) if p_bs_def.returncode == 0 else {}
+        ok("calc_roi.py refuses to report ROI from example rows by default",
+           bs_def.get("data_status") == "example_only_not_for_reporting"
+           and bs_def.get("annual_saved_yuan") is None)
         p_bs = subprocess.run([sys.executable, os.path.join(agent_dir, "baseline", "calc_roi.py"),
-                               "--hourly-rate", "120", "--monthly-runs", "20"],
+                               "--hourly-rate", "120", "--monthly-runs", "20", "--include-examples"],
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         bs_doc = json.loads(p_bs.stdout.decode("utf-8", "replace")) if p_bs.returncode == 0 else {}
         raw_b = open(os.path.join(agent_dir, "baseline", "baseline.csv"), "rb").read()
         ok("generated baseline.csv carries UTF-8 BOM and trailing newline",
            raw_b.startswith(b"\xef\xbb\xbf") and raw_b.endswith(b"\n"))
         ok("generated baseline/calc_roi.py computes time_saved_pct and annual_saved_yuan",
-           bs_doc.get("time_saved_pct") == 73.3 and bs_doc.get("annual_saved_yuan") == 15840.0)
+           bs_doc.get("data_status") == "example_simulation"
+           and bs_doc.get("time_saved_pct") == 73.3 and bs_doc.get("annual_saved_yuan") == 15840.0)
         # 4. 国内办公宿主 feishu 包
         feishu_dir = os.path.join(tmp, "feishu_pkg")
         files_f = compile_package("客诉分流", "feishu", feishu_dir, ["清洗工单", "自动分类", "人工确认回复"])
