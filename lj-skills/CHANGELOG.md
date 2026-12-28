@@ -1,5 +1,25 @@
 # lj-skills 更新日志
 
+## v2.14.4（2026-12-27）
+
+面向 2026 年底民企 CFO/CTO 投委会与央国企「AI+」双线评审标准，全面升级 `lj-proposal-skill` 的财务核算深度、跨平台编排 CLI、角色化反对预案、国企验收清单与高管版 A4 PDF 导出，并接入共享运行时经验库与动态技术栈鲜活度底座。
+
+### 改动
+
+- **确定性财务引擎升级（`lj-proposal-skill/scripts/roi_calc.py`）**：
+  - 新增折现率 **NPV** 与确定性 **IRR** 求解（保证资本现金流 `t0 + t1` 与首年净收益严格守恒；纯 OPEX 或未回正场景显式输出 `null` 与说明，杜绝模型手编）；
+  - 新增 **AI 运行态 Full TCO** 核算：计入多轮 Agent 调用 Token、缓存命中折扣、人工复核接管（HITL）隐性工时与网关/向量底座，输出**单次成功交付成本**与月度网关 `70% / 90% / 100%` 预算硬熔断阈值；
+  - 新增 **90 天分期拨款（Stage-Gate）** 测算，明确首期试点最大止损风险敞口。
+- **新增跨平台编排与门禁 CLI（`lj-proposal-skill/scripts/proposal_cli.py`）**：
+  - `init`（支持 `--from-handoff` 无损承接上游诊断交接包）与 `checkpoint` 跨平台管理状态机，摆脱 `jq` 手工拼接；
+  - `scaffold` 按 `ceo / cfo / cto / biz / soe` 定制一页纸与完整报告骨架，自动挂载 `~/.lj-skills/stack-snapshot.json` 鲜活度基线与匹配历史经验；
+  - `verify [--strict] [--record-lessons]` 统一串联占位符拦截、`gate.py doc`、`gate.py atoms`、跨文档中性回本周期一致性核对与快照过期提醒，并通过 `lessons` 子命令族复用 `lessons_store.py`。
+- **升级高管版 A4 导出器（`lj-proposal-skill/scripts/export_pdf.py`）**：
+  - 新增 `--theme exec`（默认高管决策看板版，保留 `--theme plain`），自动提取一页纸顶部关键指标卡，对国企双账、风险红线、申请事项与环位/估算标签做清晰分层与防断页排版。
+- **重构 2026 评审知识资产**：
+  - 更新 `reader-playbook.md`（补齐 CEO/CFO/CTO/业务总监/国企领导的一页纸侧重差异与现场高频追问应答）、`objection-handbook.md`（升级为 Token 失控、幻觉担责、数据出域、RPA/BI 替代边界与供应商锁定退出）、`soe-checklist.md`（补齐国产算力/信创、数据不出域闭环与标准验收交付物清单）及 `lj-proposal-skill/SKILL.md`。
+- **`audit.py` 新增覆盖**：注册 `proposal_cli` 自检，上调 `roi_calc` 与 `export_pdf` 自检下限至 12。
+
 ## v2.14.3（2026-12-27）
 
 落地套件分发更新与运行时经验演进的双层自更新底座，并接入 `lj-product-skill` 的经验库联动与动态技术栈鲜活度检查。

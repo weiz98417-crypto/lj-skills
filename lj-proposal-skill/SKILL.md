@@ -1,6 +1,6 @@
 ---
 name: lj-proposal-skill
-description: 把诊断结果写成 AI 项目立项提案：先出一页纸决策摘要，再按需出完整报告。读者口径分两档兑现：CEO、CFO、CTO、业务总监（使用者说「业务负责人」时就是这一档）四档有话术卡片；国企领导这一档按政治账+经济账双口径的清单走，暂不配套话术卡片。另有反对意见预案。使用者说"帮我写份立项提案""给老板/CTO 汇报的方案""要预算要立项""申请报告""方案被质疑怎么应对""我们是国企要走评审流程"这类话时该用。所有数字必须有出处，拿不到就明标【未核验·估算】。Shortcut /lj-proposal.
+description: 把诊断结果写成 AI 项目立项提案：先出一页纸决策摘要（支持高管看板版 A4 PDF），确认后再出完整报告与反对问题预案。覆盖 CEO、CFO、CTO、业务总监、国企领导各决策视角（含 NPV/IRR、Agent 多轮 Token + 人工接管 Full TCO、90 天分期拨款敞口与央国企政治账+一利五率双账），支持跨平台 proposal_cli.py 无损承接上游 handoff.json。所有数字必须有出处，拿不到就明标【未核验·估算】。Shortcut /lj-proposal.
 ---
 
 # AI立项提案生成器
@@ -52,6 +52,16 @@ STATEEOF
 
 **当前诊断状态:**
 !`jq '{phase: .current_phase, artifacts: .checkpoints_passed, search: .tool_call_counts.search, radar: .tool_call_counts["Skill(lj-tech-radar)"]}' ~/.lj-skills/state-proposal.json 2>/dev/null || echo '{"phase":"not-started"}'`
+
+> **跨平台编排快轨（推荐，Windows / macOS / Linux 免 `jq`）**：
+> ```bash
+> python $SUITE_ROOT/lj-proposal-skill/scripts/proposal_cli.py init <项目目录> --name "<项目名>" --reader ceo|cfo|cto|biz|soe [--soe 国企|央企|民企] [--from-handoff handoff.json]
+> python $SUITE_ROOT/lj-proposal-skill/scripts/proposal_cli.py scaffold <项目目录> --kind onepage --capex <万> --opex <万> --annual-benefit <万> [--daily-tasks <单>] --stage-gate
+> python $SUITE_ROOT/lj-proposal-skill/scripts/proposal_cli.py verify <项目目录> --strict --record-lessons
+> python $SUITE_ROOT/lj-proposal-skill/scripts/export_pdf.py "<项目目录>/一页纸-<项目名>.md" --theme exec
+> python $SUITE_ROOT/lj-proposal-skill/scripts/proposal_cli.py checkpoint <检查点名>
+> ```
+> 踩坑经验统一进隔离库 `~/.lj-skills/lessons/lj-proposal-skill.jsonl`（`proposal_cli.py lessons record|query|prune|promote`），禁止直接改写 `SKILL.md`。
 
 > **实时搜索协议**：默认 `python3 $SUITE_ROOT/anysearch/scripts/anysearch_cli.py search "<关键词>" --max_results 5`（批量并行用 `batch_search`、URL 抓全文用 `extract`、接口说明用 `doc`）；CLI 不可用时回退 WebSearch/WebFetch 工具。两种方式都计入搜索验证计数（hook 自动统计）。
 
@@ -118,9 +128,9 @@ jq '.checkpoints_passed += ["input_identified"] | .current_phase = "phase-2"' \
 不确定？→ 默认 CEO
 ```
 
-读取 `references/reader-playbook.md` 获取当前角色的话术卡片。后续所有输出按角色侧重调整。这一层目前每档只给了关注点与话术卡片两项，常见质疑的逐条应对、以及这一档的一页纸排版差异都还没写进来——问到这两项时明说没有，不要把 `objection-handbook.md` 那 5 类标准问题当成按角色分派好的应答。
+读取 `references/reader-playbook.md` 获取当前角色的一页纸版式侧重点、话术卡片与现场高频追问应对（现已完整覆盖 `ceo`、`cfo`、`cto`、`biz` 及 `soe` 国企评审视角）。后续所有输出按角色决策锚点调整：例如对 CFO 重点呈现 3 年 NPV/IRR、含多轮 Token 与人工接管（HITL）的 Full TCO、单次成功交付成本及网关月度硬封顶线；对 CTO 重点呈现环位、网关降级、数据脱敏不出域与无锁定退出。
 
-**Step 2 完成后，写入 artifact：**
+**Step 2 完成后，写入 artifact（推荐用 `proposal_cli.py checkpoint reader_oriented`，或 bash `jq`）：**
 ```bash
 jq '.checkpoints_passed += ["reader_oriented"] | .current_phase = "phase-2.5"' \
   ~/.lj-skills/state-proposal.json > /tmp/state.tmp && mv /tmp/state.tmp ~/.lj-skills/state-proposal.json
@@ -182,7 +192,7 @@ jq '.soe_mode = "<判定结果>" | .checkpoints_passed += ["soe_checked"] | .cur
 **不要**把一家单位的成交价讲成行业普遍水平——原子条目自己写着能不能当行业基准，照那一列说。
 复核这一段的命令：`python scripts/gate.py atoms "$HOME/lj-projects/<项目名>/一页纸-<项目名>.md"`
 
-> **新增确定性工具**：取证查 `python scripts/gate.py query search --q "<关键词>" --limit 5`（再用 `get --id <id> --full` 核盲区）或 `query stats`（看采购金额 P25/P50/P75）；ROI/三场景/3年现金流/敏感性表一律跑 `python scripts/roi_calc.py` 计算，不心算；一页纸定稿后可用 `python scripts/export_pdf.py <一页纸.md>` 导出 A4 打印 HTML/PDF。
+> **确定性财务与排版工具**：取证查 `python scripts/gate.py query search --q "<关键词>" --limit 5`（再用 `get --id <id> --full` 核盲区）或 `query stats`（看采购金额 P25/P50/P75）；ROI / 三场景 / NPV / IRR / Agent Full TCO（含多轮调用 Token、缓存命中折扣、人工复核接管 HITL 隐性成本、单次成功交付成本、70%/90%/100% 网关预算熔断线）与 90 天分期拨款敞口一律跑 `python scripts/roi_calc.py` 计算，绝不心算；骨架与全量门禁优先用 `python scripts/proposal_cli.py scaffold|verify`；一页纸定稿后用 `python scripts/export_pdf.py <一页纸.md> --theme exec` 导出高管看板版 A4 HTML/PDF。
 
 这层的实测边界：307 条里 306 条是单个采购包、单个开标日或单份公示，`benchmark_use` 只有 `jl-g13` 一条算区域参照，其余全为 `no`；带"替代前耗时"读数的 0 条。所以【同行对标】只作量级线索，报数走自下而上测算，绩效目标与采购需求里的每个数字都要能对到你们自己的并发、用量、台数口径。
 
@@ -239,15 +249,15 @@ jq '.checkpoints_passed += ["one_page_confirmed"] | .current_phase = "phase-4"' 
 
 ```
 生成规则：
-每个话术中的 {{占位符}} 替换为一页纸中的实际数字
-不能输出模板示例文字——必须用真实数据
+每个话术中的槽位必须替换为一页纸与 roi_calc.py 的同源实际数字（或【未核验·估算】+ 依据）
+禁止残留 XX / {{}} / 【待填 等模板占位文字
 
-5 个问题：
-1. "太贵了" → "不上这套系统，每年损失{{XX万}}..."
-2. "技术不成熟" → "{{技术1}}已在{{N}}家企业部署..."
-3. "没人配合" → "{{XX天}}上手，每天仅需{{XX分钟}}..."
-4. "再考虑考虑" → "{{同行名}}已上线{{XX个月}}..."
-5. "对手没上" → "正因为没上，抢先才有优势..."
+2026 评审高频质询覆盖：
+1. 预算与 Token 费用失控（结合 90 天首期止损敞口、单次成功交付成本与 70%/90%/100% 网关硬封顶）
+2. 大模型幻觉与业务事故责任（结合强制原文溯源、查不到转人工、高危动作人工确认门与离线对抗集）
+3. 数据出域与隐私安全合规（结合前置 PII 脱敏、零数据留存协议或域内私有化与 180 天审计日志）
+4. 为何不用现有 RPA/BI 或延迟半年（结合非结构化语义边界与每推迟一季度的机会成本）
+5. 一线没人配合与供应商锁定退出（结合嵌入现有办公界面零填表、兼容网关多模型热切与自有评测资产）
 ```
 
 **反对预案放在完整报告附录。不给一页纸读者看——这是提案人自己的弹药。**
@@ -297,14 +307,6 @@ jq '.checkpoints_passed += ["report_generated"]' \
 ```
 
 ---
-
-## 核心公理
-
-### 公理 1：领导不关心技术，关心结果
-### 公理 2：数字比形容词有说服力
-### 公理 3：不做AI的代价必须说
-### 公理 4：方案要小步快跑
-### 公理 5：申请事项要具体
 
 ## 数据源优先级
 

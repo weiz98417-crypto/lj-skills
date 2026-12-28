@@ -315,9 +315,11 @@ def build(args):
     checks.append(Check("handoff 契约自检", [py, "lj-skills/scripts/handoff.py", "--selfcheck"],
                         min_coverage=5, note="跨线交接 schema 与合法原子 ID 过滤"))
     checks.append(Check("roi_calc 引擎自检", [py, "lj-proposal-skill/scripts/roi_calc.py", "--selfcheck"],
-                        min_coverage=8, note="三场景与敏感性统一分母不变式"))
+                        min_coverage=12, note="统一分母不变式、NPV/IRR 守恒、AI Full TCO 与分期拨款敞口"))
     checks.append(Check("export_pdf 转换自检", [py, "lj-proposal-skill/scripts/export_pdf.py", "--selfcheck"],
-                        min_coverage=10, note="Markdown 全块解析与安全链接白名单"))
+                        min_coverage=12, note="高管版/简洁版 A4 排版、KPI 提取与安全链接白名单"))
+    checks.append(Check("proposal_cli 自检", [py, "lj-proposal-skill/scripts/proposal_cli.py", "--selfcheck"],
+                        min_coverage=10, note="跨平台 handoff 承接、角色骨架、跨文档回本一致性、国企双账联动与经验库"))
     checks.append(Check("resume_qa 自检", [py, "lj-career-skill/scripts/resume_qa.py", "--selfcheck"],
                         min_coverage=2, note="禁词联合验收"))
     checks.append(Check("retry_scheduler 自检", [py, "lj-career-skill/scripts/retry_scheduler.py", "--selfcheck"],
