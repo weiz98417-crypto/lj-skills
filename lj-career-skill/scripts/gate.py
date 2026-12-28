@@ -985,9 +985,29 @@ def _run_query_cli(line_name, argv):
     sys.exit(mod.main(rest))
 
 
+def _run_lessons_cli(skill_name, argv):
+    import importlib.util
+    gk_path = gatekit_path()
+    l_path = os.path.join(os.path.dirname(gk_path), "lessons_store.py") if gk_path else None
+    if not l_path or not os.path.isfile(l_path):
+        sys.stderr.write("[gate.py lessons] 找不到 lessons_store.py\n")
+        sys.exit(2)
+    spec = importlib.util.spec_from_file_location("lj_lessons_store", l_path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    rest = list(argv)
+    if not rest:
+        rest = ["list", "--skill", skill_name]
+    elif rest[0] in ("record", "query", "list", "activate", "prune", "promote") and "--skill" not in rest:
+        rest = [rest[0], "--skill", skill_name] + rest[1:]
+    sys.exit(mod.main(rest))
+
+
 def main():
     if len(sys.argv) > 1 and sys.argv[1] == "query":
         _run_query_cli("career", sys.argv[2:])
+    if len(sys.argv) > 1 and sys.argv[1] == "lessons":
+        _run_lessons_cli(SKILL_NAME, sys.argv[2:])
     if GK is None:
         gatekit_missing_exit()
     mode = sys.argv[1] if len(sys.argv) > 1 else "state"
@@ -1008,7 +1028,7 @@ def main():
         mode_atoms()
     else:
         sys.stdout.reconfigure(encoding="utf-8")
-        print("用法: gate.py prewrite|count|state [路径]|claims [路径]|verbatim <对话记录> [档案路径]|atoms [--references 目录] [--atoms 路径] [--state-dir 目录]")
+        print("用法: gate.py prewrite|count|state [路径]|claims [路径]|verbatim <对话记录> [档案路径]|atoms [--references 目录] [--atoms 路径] [--state-dir 目录]|query <subcmd>|lessons <record|query|list|activate|prune|promote>")
         sys.exit(2)
 
 

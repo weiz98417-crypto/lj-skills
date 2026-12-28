@@ -23,6 +23,18 @@ import re
 import sys
 from datetime import datetime
 
+_HERE = os.path.dirname(os.path.abspath(__file__))
+_SUITE_SCRIPTS = os.path.join(os.path.dirname(os.path.dirname(_HERE)), "lj-skills", "scripts")
+if os.path.isdir(_SUITE_SCRIPTS) and _SUITE_SCRIPTS not in sys.path:
+    sys.path.insert(0, _SUITE_SCRIPTS)
+
+try:
+    import lessons_store as LS
+except Exception:
+    LS = None
+
+SKILL_NAME = "lj-career-skill"
+
 # retry.md「变体化原则」六条轴
 VARIANT_AXES = ("变体", "反事实", "故障", "压缩", "口径", "证据")
 ACTIVE_STATUSES = frozenset(("partial", "unverified", "contradictory"))
@@ -152,7 +164,90 @@ def schedule_retries(state_doc, as_of_str, limit=5):
     return ranked[:max(1, limit)], skipped_verified
 
 
+def harvest_retry_lessons(state_doc, ranked, project, base_dir=None, as_of=None):
+    """从复练调度告警与高频追问塌陷中沉淀运行时经验至 lessons_store。"""
+    if LS is None:
+        return []
+    recorded = []
+    seen_triggers = set()
+
+    def _rec(trigger, symptom, guardrail, evidence=""):
+        if trigger in seen_triggers:
+            return
+        seen_triggers.add(trigger)
+        res = LS.record(
+            SKILL_NAME,
+            "interview",
+            trigger,
+            symptom,
+            guardrail,
+            source_project=project,
+            evidence=evidence,
+            base_dir=base_dir,
+            as_of=as_of,
+        )
+        recorded.append({"id": res["lesson"]["id"], "status": res["lesson"]["status"], "trigger": trigger})
+
+    for item in ranked or []:
+        for w in item.get("warnings") or []:
+            if "同轴" in w:
+                _rec(
+                    "复练队列同轴伪变体",
+                    w,
+                    "复练出题必须切换变体/反事实/故障/压缩/口径/证据轴，禁止与上次死因同轴重问。",
+                    evidence=str(item.get("claim_id") or ""),
+                )
+            elif "矛盾" in w or "多计" in w:
+                _rec(
+                    "复练场次记录与 attempts 矛盾",
+                    w,
+                    "写回 retry_queue 时须核对 note 场次日期与 attempts 计数一致，避免虚高或漏记。",
+                    evidence=str(item.get("claim_id") or ""),
+                )
+
+    td_freq = {}
+    for sess in (state_doc.get("profiles") or []) if isinstance(state_doc, dict) else []:
+        if not isinstance(sess, dict):
+            continue
+        for dc in (sess.get("death_chains") or []):
+            if not isinstance(dc, dict):
+                continue
+            dtype = str(dc.get("type") or "").strip()
+            depth = dc.get("depth")
+            if dtype and depth is not None and str(depth).strip() != "":
+                key = (dtype, str(depth).strip())
+                td_freq[key] = td_freq.get(key, 0) + 1
+    for (dtype, depth), cnt in sorted(td_freq.items()):
+        if cnt >= 2:
+            _rec(
+                f"追问高频塌陷:{dtype}-L{depth}",
+                f"历史记录中「{dtype}」第 {depth} 层累计失分 {cnt} 次",
+                f"面试前优先演练「{dtype}」第 {depth} 层追问，补齐边界条件、反例与量化口径。",
+                evidence=f"count={cnt}",
+            )
+    return recorded
+
+
+def _query_interview_lessons(base_dir=None, top_k=5, max_chars=600):
+    if LS is None:
+        return []
+    try:
+        return LS.query(
+            SKILL_NAME,
+            scopes=["interview", "general"],
+            top_k=top_k,
+            max_chars=max_chars,
+            base_dir=base_dir,
+            bump_hits=False,
+        )
+    except Exception:
+        return []
+
+
 def _selfcheck():
+    import shutil
+    import tempfile
+
     checks = []
     def ok(name, cond):
         checks.append((name, bool(cond)))
@@ -176,7 +271,12 @@ def _selfcheck():
                 "status": "verified", "attempts": 2, "note": "",
             },
         ],
-        "profiles": [{"death_chains": [{"claim_id": "claim-001", "question": "分子分母是什么"}]}],
+        "profiles": [
+            {"death_chains": [
+                {"claim_id": "claim-001", "question": "分子分母是什么", "type": "技术深挖", "depth": 2},
+                {"question": "线上回滚怎么兜底", "type": "技术深挖", "depth": 2},
+            ]}
+        ],
     }
     res, skipped = schedule_retries(doc, "2026-12-26", limit=5)
     ok("verified item excluded", skipped == 1 and len(res) == 2)
@@ -185,6 +285,26 @@ def _selfcheck():
     ok("same-axis warning emitted", any("同轴" in w for w in res[0]["warnings"]))
     ok("note vs attempts contradiction emitted", any("矛盾" in w for w in res[0]["warnings"]))
     ok("valid preferred distinct axis kept", res[1]["recommended_axis"] == "故障")
+
+    tmp = tempfile.mkdtemp(prefix="lj_retry_ls_")
+    try:
+        r1 = harvest_retry_lessons(doc, res, "ai-app", base_dir=tmp, as_of="2026-12-28")
+        triggers1 = {x["trigger"] for x in r1}
+        ok("harvests same-axis, contradiction, and repeated death_chain lessons",
+           LS is not None
+           and "复练队列同轴伪变体" in triggers1
+           and "复练场次记录与 attempts 矛盾" in triggers1
+           and "追问高频塌陷:技术深挖-L2" in triggers1)
+        ok("single project lessons start as candidate",
+           all(x["status"] == "candidate" for x in r1))
+        r2 = harvest_retry_lessons(doc, res, "ai-product", base_dir=tmp, as_of="2026-12-28")
+        ok("second distinct track promotes retry lessons to active",
+           len(r2) == 3 and all(x["status"] == "active" for x in r2))
+        q_hits = _query_interview_lessons(base_dir=tmp, top_k=5, max_chars=600)
+        ok("interview lessons query returns promoted guardrails within budget",
+           len(q_hits) == 3 and sum(len(LS.format_lesson_line(h)) for h in q_hits) <= 600)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
 
     misses = [n for n, passed in checks if not passed]
     _emit("[retry-scheduler-selfcheck] checks=%d misses=%d" % (len(checks), len(misses)))
@@ -201,6 +321,10 @@ def main(argv=None):
     ap.add_argument("--state", default=os.path.join(os.path.expanduser("~"), ".lj-skills", "state-career.json"))
     ap.add_argument("--limit", type=int, default=5)
     ap.add_argument("--as-of", default=datetime.utcnow().strftime("%Y-%m-%d"))
+    ap.add_argument("--record-lessons", action="store_true", help="将告警与高频塌陷写入共享经验库")
+    ap.add_argument("--project", default="", help="来源轨道/项目代号（缺省取最近一场 role_track）")
+    ap.add_argument("--lessons-dir", default="", help="自定义经验库目录")
+    ap.add_argument("--no-lessons", action="store_true", help="不附带活跃避坑经验提示")
     ap.add_argument("--format", choices=("md", "json"), default="md")
     ns = ap.parse_args(args_in)
 
@@ -210,9 +334,22 @@ def main(argv=None):
     with io.open(ns.state, encoding="utf-8", errors="replace") as fh:
         doc = json.load(fh)
     ranked, skipped = schedule_retries(doc, ns.as_of, limit=ns.limit)
+    ldir = ns.lessons_dir or None
+    profs = doc.get("profiles") if isinstance(doc, dict) else []
+    default_proj = (profs[-1].get("role_track") if profs and isinstance(profs[-1], dict) else "") or "career-session"
+    proj = ns.project or str(default_proj)
+    recorded = harvest_retry_lessons(doc, ranked, proj, base_dir=ldir, as_of=ns.as_of) if ns.record_lessons else []
+    active_lessons = [] if ns.no_lessons else _query_interview_lessons(base_dir=ldir)
     if ns.format == "json":
-        _emit(json.dumps({"as_of": ns.as_of, "skipped_verified": skipped, "items": ranked},
-                         ensure_ascii=False, indent=2))
+        payload = {"as_of": ns.as_of, "skipped_verified": skipped, "items": ranked}
+        if ns.record_lessons:
+            payload["lessons_recorded"] = recorded
+        if not ns.no_lessons:
+            payload["active_lessons"] = [
+                {"id": x.get("id"), "scope": x.get("scope"), "guardrail": x.get("guardrail")}
+                for x in active_lessons
+            ]
+        _emit(json.dumps(payload, ensure_ascii=False, indent=2))
         return 0
     if not ranked:
         _emit(f"（活跃复练队列为空；已过滤 verified={skipped} 项）")
@@ -223,6 +360,14 @@ def main(argv=None):
     for r in ranked:
         warn = "；".join(r["warnings"]) or "—"
         _emit(f"| {r['priority_score']} | `{r['claim_id']}` | {r['weak']} | {r['status']} | {r['last_axis']} → {r['recommended_axis']} | {r['attempts']}场 / {r['days_elapsed']}d | {warn} |")
+    if recorded:
+        _emit(f"\n### 本次沉淀经验（{len(recorded)} 条）\n")
+        for item in recorded:
+            _emit(f"- {item['id']} [{item['status']}] {item['trigger']}")
+    if active_lessons and LS is not None:
+        _emit("\n### 历史避坑经验（Top-5 / <= 600 字）\n")
+        for item in active_lessons:
+            _emit(LS.format_lesson_line(item))
     return 0
 
 

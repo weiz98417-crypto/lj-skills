@@ -32,7 +32,7 @@ description: 求职自助教练(简历+面试一条龙)。简历环:证据还原
 |---|---|---|
 | **证据还原** | 用户贴 AI 编程对话/项目记录 | `evidence-chain.md` 九段链,分清个人/团队/AI 动作,写回账本 |
 | **指导 guide** | 要定位/改写/摘要/开场白 | `resume-guide.md` 五段式改写 + 强动词审计 + 三条诚实路径;建议写法套 `bullet-phrases.md` 句式素材库(占位数字必须换真实口径或标【待补】) |
-| **制作 make** | 要简历文件 HTML | `resume-make.md`:复制模板(默认 `templates/01-blue-line.html`,18 套可选一览)→ 用户副本,只消费"已确认"主张,交付前跑一键 Print QA `python scripts/resume_qa.py <简历.html> --max-pages 1`(导出 PDF + 核页数/末页填充/最小字号 + `print_clean.py` 禁词检查须 exit 0) |
+| **制作 make** | 要简历文件 HTML | `resume-make.md`:复制模板(默认 `templates/01-blue-line.html`,18 套可选一览)→ 用户副本,只消费"已确认"主张,交付前跑一键 Print QA `python scripts/resume_qa.py <简历.html> --max-pages 1 --record-lessons`(导出 PDF + 核页数/末页填充/最小字号 + `print_clean.py` 禁词检查须 exit 0,失败项自动沉淀至共享经验库) |
 | **优化 polish** | 已有简历被审计/要改强 | 逐条强主张过账本状态机,只给三条路径(补事实/补知识/降表述),不动"待确认"进成稿 |
 
 ## 面试环 B(熟悉 v2 的拟真对话,增强为四模式)
@@ -45,7 +45,7 @@ description: 求职自助教练(简历+面试一条龙)。简历环:证据还原
 3. **加载题库**:按判定结果读 `references/role-tracks/ai-algorithm.md`、`references/role-tracks/ai-application.md`、`references/role-tracks/ai-product.md`、`references/role-tracks/ai-solution.md`、`references/role-tracks/data.md`(五选一);传统研发兜底读 `references/tech-questions.md`。出题必须从题库选,不即兴编题。题库给**题干骨架**;`references/real-interviews/followup-chains.md` 给**面试官真实怎么往下追**,`references/real-interviews/new-points-2026.md` 补 2026 才成型的工程化考点——用户背的是旧八股时,新考点就是最可能挂的地方
 4. **先检索后断言**:命中公司特例/进入预测题集时,先 anysearch 检索最新面经与行业现状(计数入 state-career.json `tool_call_counts.search`),并把 `search_required` 置 true(validate 验收本场 ≥1 次检索);验证不可用则标注
 5. 输出**匹配度报告**(JD 每项:满足/部分/缺失+证据)+ **破绽点清单**(entrance.md 六类,全部标记为必考题;再叠加账本 `risk_notes`/`boundary` 中未确认项)。"证据"只能引**用户本次会话里实际说过的话**,逐字能回指到某一轮;来自别处的背景(第三方档案、你自己推断的、用户没出口的)一律标"待你确认",不加引号、不写成"你说过"——一旦替用户造出一句"原文",整份报告的可信度就跟着一起废。清单里的风险要落到**真实发生过的事**——对照 `references/real-interviews/attrition-real.md` 的失分类型说清"这类人通常死在哪一问",比"这里要再准备一下"有用得多;命中字节/阿里/腾讯/蚂蚁/快手/小红书/初创时,用 `references/real-interviews/company-profiles-real.md` 校准该公司考法
-6. 加载用户档案(第二次进场):开场提示上次薄弱项/死在哪类追问;"上次没接住的从复练队列出题"(`references/retry.md`，可用 `python scripts/retry_scheduler.py` 按失分频次与间隔重复计算优先级);查题库/判分锚优先用 `python scripts/gate.py query search --track <岗位> --q "<词>" --limit 5`
+6. 加载用户档案(第二次进场):开场提示上次薄弱项/死在哪类追问;"上次没接住的从复练队列出题"(`references/retry.md`，可用 `python scripts/retry_scheduler.py --record-lessons` 按失分频次与间隔重复计算优先级并沉淀高频塌陷经验);查题库/判分锚优先用 `python scripts/gate.py query search --track <岗位> --q "<词>" --limit 5`
 
 ### 开训前一句话契约
 
@@ -81,6 +81,8 @@ description: 求职自助教练(简历+面试一条龙)。简历环:证据还原
 还有一道闸管的是"档案里记的话得真是本场说过的":`python scripts/gate.py verbatim <本场对话记录.md> <写回后的 state-career.json>`。它拿档案最后那条 profile 去逐字回指本场对话——逐字回指就是拿档案里写的那句话回到对话记录里找同一句,一个字不差才算命中——只查两件事:`questions_done` 里每个题号本场真问过、且问的确实是素材库里那一题(素材库指 `references/role-tracks/` 各岗位线题库加 `references/real-interviews/` 真题素材层),`death_chains` 每条都得是本场问出口的原话,改写或删节过就点名是哪条、你实际写了什么、跟对话最长只连得上几个字。对不上时的合法出口是把这条不写进档案,或在那条记录里加 `"verbatim": false` 明说它不是本场原话;这两种校验都接受,它不逼你为了过闸去编一句没问过的话。这道闸要你显式跑:按插件方式安装时 hook 只自动拦结构问题(缺字段、枚举外的状态),逐字回指这步得先把本场对话存成文件再跑上面那条命令。
 
 第三道闸管的是**这份技能自带的引用层自己有没有坏**：`python scripts/gate.py atoms`。素材库与题库里每条原子都记了出处指针 `cite = [行号, 起始偏移, 结束偏移]`，正文取该行这两个偏移之间的切片（注意第三个数是结束偏移，不是长度）；这条命令把 335 条原子里每一处指针都回素材文件里切一遍，切出来的正文与原子记的字差一个字就点名是哪条哪一列，顺带核每个指向共用块的指针（判分规则、许可声明、来源说明那些只存一份的公共字段）能不能命中、以及 id 是否唯一合形状。改了 `references/role-tracks/` 或 `references/real-interviews/` 里的素材文字、或动了 `references/atoms-interview.jsonl`，就跑它；退出码 0 才是层还立得住。它只读不改，也不会替你补来源——指针对不上说明素材被改过或原子抄错，得回去看是哪一头。
+
+**共享运行时经验库**：通过 `python scripts/gate.py lessons query|list|record|activate|prune|promote` 读写用户目录 `~/.lj-skills/lessons/lj-career-skill.jsonl`（默认按 Top-5 与 600 字预算返回 `active` 护栏，单项目踩坑记 `candidate`，跨 2 个不同项目/轨道自动升格）。`resume_qa.py --record-lessons` 会沉淀禁词/超页/过小字号问题，`retry_scheduler.py --record-lessons` 会沉淀同轴伪变体、场次矛盾与重复出现的追问塌陷层级。
 
 ## 侧翼(不出现在用户入口)
 

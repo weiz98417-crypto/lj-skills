@@ -1,5 +1,20 @@
 # lj-skills 更新日志
 
+## v2.14.7（2026-12-28）
+
+完成 `lj-industry-skill` / `lj-proposal-skill` 到期原子的实网复访核查与处置，并将 `lj-career-skill` 接入共享运行时经验库 `lessons_store.py`。
+
+### 改动
+
+- **到期原子实网核查与处置**：
+  - `lj-industry-skill/references/user-knowledge-base/atoms-official-samples.jsonl`：`zjtx-c01`–`zjtx-c10`（工信部中小企业数字化转型实践样本 PDF）实网复访均返回 `HTTP 200 application/pdf`，刷新 `accessed_on=2026-12-28` 并对齐季度复核周期（`review_days=90`、`review_due=2027-03-28`）；
+  - `lj-proposal-skill/references/atoms-procurement-notices.jsonl`：`jl-g13`、`jl-g14` 实网复访原文命中，恢复 `active` 并设 90 天复核（`review_due=2027-03-28`）；`jl-b01`–`jl-b07`（`ggzyzx.jl.gov.cn`）因 TLS 握手失败（`SSLV3_ALERT_HANDSHAKE_FAILURE` / `curl HTTP 000`）如实标为 `needs_recheck` 并保留原 `accessed_on` 与 `note` 记录；`jl-g10`、`jl-g12` 保持 `needs_recheck`。三条原子层在 `2026-12-28` 均达到 `overdue=0`。
+- **`lj-career-skill` 接入共享经验库（`lessons_store.py`）**：
+  - `lj-career-skill/scripts/gate.py` 新增 `lessons` 子命令透传（支持 `record|query|list|activate|prune|promote`，自动补齐 `--skill lj-career-skill`）；
+  - `lj-career-skill/scripts/resume_qa.py` 新增 `--record-lessons`、`--project`、`--lessons-dir`、`--no-lessons`，沉淀禁词/超页/字号过小失败项并回显活跃护栏（离线自检扩至 `6` 项）；
+  - `lj-career-skill/scripts/retry_scheduler.py` 新增 `harvest_retry_lessons()` 与同族参数，沉淀同轴伪变体、场次计数矛盾与高频塌陷 `death_chains`（`count >= 2`）（离线自检扩至 `10` 项）；
+  - `audit.py` 上调 `resume_qa` 自检下限至 `5`、`retry_scheduler` 自检下限至 `9`；同步更新 `lj-career-skill/SKILL.md` 与 `commands/lj-career.md`。
+
 ## v2.14.6（2026-12-28）
 
 完成动态价格底座升级与 `lj-efficiency-skill` 原子层快慢变量彻底分家，终止对静态价格/配额碎片的周度人工复核。

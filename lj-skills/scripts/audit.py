@@ -328,9 +328,9 @@ def build(args):
     checks.append(Check("proposal_cli 自检", [py, "lj-proposal-skill/scripts/proposal_cli.py", "--selfcheck"],
                         min_coverage=13, note="无损 handoff 承接、roi-input 透传、归一化财务真值核对、国企双账与经验库"))
     checks.append(Check("resume_qa 自检", [py, "lj-career-skill/scripts/resume_qa.py", "--selfcheck"],
-                        min_coverage=2, note="禁词联合验收"))
+                        min_coverage=5, note="禁词联合验收与经验库联动"))
     checks.append(Check("retry_scheduler 自检", [py, "lj-career-skill/scripts/retry_scheduler.py", "--selfcheck"],
-                        min_coverage=6, note="retry.md 契约对齐、verified 排除与防同轴"))
+                        min_coverage=9, note="retry.md 契约对齐、verified 排除、防同轴与经验库联动"))
     checks.append(Check("product_cli 自检", [py, "lj-product-skill/scripts/product_cli.py", "--selfcheck"],
                         min_coverage=14, note="Spec-Driven init/compile-spec/promote/archive/verify、经验库联动与权威快照"))
     checks.append(Check("运行时经验库自检", [py, "lj-skills/scripts/lessons_store.py", "--selfcheck"],
