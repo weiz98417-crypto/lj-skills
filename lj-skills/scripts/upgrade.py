@@ -243,7 +243,8 @@ def _fetch_remote_sha(repo, remote_url="", timeout=6):
         owner, name = m.group(1), m.group(2)
         url = f"https://github.com/{owner}/{name}/releases.atom"
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "lj-skills-upgrade/2.14.3"})
+            ua_ver = _read_local_version(repo)
+            req = urllib.request.Request(url, headers={"User-Agent": f"lj-skills-upgrade/{ua_ver}"})
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 raw = resp.read()
             root = ET.fromstring(raw)
@@ -286,9 +287,11 @@ def check_update(repo=None, state_dir=None, force=False, offline=False, ttl_seco
         r_sha, r_ver, net_status = _fetch_remote_sha(repo_root, ginfo.get("remote_url", ""))
         if net_status == "ok_git":
             remote_sha = r_sha
+            remote_ver = ""
             update_available = bool(local_sha and remote_sha and local_sha != remote_sha)
         elif net_status == "ok_atom":
             remote_ver = r_ver
+            remote_sha = ""
             lt, rt = _ver_tuple(local_ver), _ver_tuple(remote_ver)
             update_available = bool(lt and rt and rt > lt)
 
@@ -411,6 +414,7 @@ def _restore_backup(backup_dir):
         raise ValueError(f"备份元数据缺失：{meta_path}")
     dest = meta["dest"]
     os.makedirs(dest, exist_ok=True)
+    backed_set = set(meta.get("backed_skills") or [])
     for sk in SKILLS:
         target = os.path.join(dest, sk)
         b_sk = os.path.join(backup_dir, "skills", sk)
@@ -418,8 +422,8 @@ def _restore_backup(backup_dir):
             if os.path.isdir(target):
                 shutil.rmtree(target)
             shutil.copytree(b_sk, target)
-        elif sk in (meta.get("backed_skills") or []):
-            continue
+        elif sk not in backed_set and os.path.isdir(target):
+            shutil.rmtree(target)
     gate_dest = meta.get("gate_dest")
     if gate_dest:
         b_gate = os.path.join(backup_dir, "bin", os.path.basename(gate_dest))
@@ -736,6 +740,41 @@ def _selfcheck():
                (not dres["ok"]) and dres["stage"] == "preflight")
         else:
             ok("dirty git tree check skipped (git unavailable)", True)
+
+        # 11. 跨通道切换（ok_atom -> ok_git）不得残留旧 remote_version
+        mix_state = os.path.join(tmp, "mix_state")
+        _write_json(os.path.join(mix_state, "update-check.json"), {
+            "checked_at": 100,
+            "local_version": "2.14.0",
+            "local_sha": "aaa1111",
+            "remote_sha": "",
+            "remote_version": "2.99.9",
+            "update_available": True,
+            "network_status": "ok_atom",
+            "snooze_until": 0,
+            "snooze_level": 0,
+            "repo_root": repo,
+        })
+        orig_fetch = globals()["_fetch_remote_sha"]
+        try:
+            globals()["_fetch_remote_sha"] = lambda _r, _u="", timeout=6: ("bbb2222", "", "ok_git")
+            mres = check_update(repo=repo, state_dir=mix_state, force=True, offline=False)
+            ok("ok_git clears stale remote_version from prior ok_atom cache",
+               mres["remote_sha"] == "bbb2222" and mres["remote_version"] == "")
+        finally:
+            globals()["_fetch_remote_sha"] = orig_fetch
+
+        # 12. 回滚必须清除备份后新增的受管技能目录
+        rb_dest = os.path.join(tmp, "rb_skills")
+        os.makedirs(os.path.join(rb_dest, "lj-product-skill"), exist_ok=True)
+        _atomic_write_text(os.path.join(rb_dest, "lj-product-skill", "SKILL.md"), "OLD\n")
+        bdir_new = _create_backup(os.path.join(tmp, "rb_bak"), rb_dest, "", "", "", {"pre_sha": "old"})
+        os.makedirs(os.path.join(rb_dest, "lj-proposal-skill"), exist_ok=True)
+        _atomic_write_text(os.path.join(rb_dest, "lj-proposal-skill", "SKILL.md"), "NEW\n")
+        _restore_backup(bdir_new)
+        ok("rollback removes newly added managed skill directory",
+           os.path.isdir(os.path.join(rb_dest, "lj-product-skill"))
+           and not os.path.exists(os.path.join(rb_dest, "lj-proposal-skill")))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

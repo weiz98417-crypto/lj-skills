@@ -37,8 +37,9 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _SKILL_DIR = os.path.dirname(_HERE)
 _SUITE_ROOT = os.path.dirname(_SKILL_DIR)
 _SUITE_SCRIPTS = os.path.join(_SUITE_ROOT, "lj-skills", "scripts")
+_RADAR_SCRIPTS = os.path.join(_SUITE_ROOT, "lj-tech-radar", "scripts")
 
-for _p in (_HERE, _SUITE_SCRIPTS):
+for _p in (_HERE, _SUITE_SCRIPTS, _RADAR_SCRIPTS):
     if os.path.isdir(_p) and _p not in sys.path:
         sys.path.insert(0, _p)
 
@@ -53,6 +54,11 @@ try:
     import lessons_store as LS
 except Exception:
     LS = None
+
+try:
+    import stack_sync as SS
+except Exception:
+    SS = None
 
 SKILL_NAME = "lj-proposal-skill"
 STACK_TTL_DAYS = 14
@@ -142,41 +148,18 @@ def _default_stack_snapshot_path():
 
 
 def _load_stack_freshness(ttl_days=STACK_TTL_DAYS):
-    sp = _default_stack_snapshot_path()
-    info = {"path": sp, "exists": False, "stale": True, "age_days": None, "updated_at": "", "fresh_count": 0}
-    if not os.path.isfile(sp):
-        return info
-    try:
-        doc = json.load(io.open(sp, encoding="utf-8-sig", errors="replace"))
-    except Exception:
-        return info
-    if not isinstance(doc, dict):
-        return info
-    info["exists"] = True
-    entries = doc.get("entries") if isinstance(doc.get("entries"), dict) else {}
-    dates = [str(v.get("retrieved_at") or "")[:10] for v in entries.values() if isinstance(v, dict) and v.get("retrieved_at")]
-    stamp = str(doc.get("updated_at") or "")[:10] or (max(dates) if dates else "")
-    info["updated_at"] = stamp
-    today = datetime.now(timezone.utc).date()
-    if len(stamp) == 10:
-        try:
-            age = max(0, (today - datetime.strptime(stamp, "%Y-%m-%d").date()).days)
-            info["age_days"] = age
-            info["stale"] = age > ttl_days
-        except ValueError:
-            info["stale"] = True
-    fresh_n = 0
-    for item in entries.values():
-        if isinstance(item, dict):
-            rd = str(item.get("retrieved_at") or "")[:10]
-            if len(rd) == 10:
-                try:
-                    if (today - datetime.strptime(rd, "%Y-%m-%d").date()).days <= ttl_days:
-                        fresh_n += 1
-                except ValueError:
-                    pass
-    info["fresh_count"] = fresh_n
-    return info
+    """委托 lj-tech-radar/scripts/stack_sync.py 作为唯一权威快照摘要解析层。"""
+    if SS is not None:
+        return SS.summarize_snapshot(ttl_days=ttl_days, max_highlights=5)
+    return {
+        "path": _default_stack_snapshot_path(),
+        "exists": False,
+        "stale": True,
+        "age_days": None,
+        "updated_at": "",
+        "fresh_count": 0,
+        "highlights": [],
+    }
 
 
 def _emit_active_lessons(scopes, top_k=5, max_chars=600):
@@ -350,17 +333,38 @@ def _build_onepage_text(prod_name, reader, is_soe, roi_res, handoff_doc, snap):
         )
 
     radar_items = (handoff_doc or {}).get("radar_snapshot") or []
+    radar_date = ""
     if radar_items:
-        tech_parts = [f"{it.get('name', '组件')} [{str(it.get('ring', 'Adopt')).capitalize()}]" for it in radar_items[:4] if isinstance(it, dict)]
-        tech_str = " · ".join(tech_parts)
+        tech_parts = []
+        for it in radar_items[:4]:
+            if isinstance(it, dict):
+                tech_parts.append(f"{it.get('name', '组件')} [{str(it.get('ring', 'Adopt')).capitalize()}]")
+                d_cand = str(it.get("verified_at") or it.get("retrieved_at") or "")[:10]
+                if len(d_cand) == 10 and not radar_date:
+                    radar_date = d_cand
+        tech_str = " · ".join(tech_parts) or "【待填核心技术组件】 [Adopt]"
     else:
         tech_str = "【待填核心技术组件】 [Adopt]"
 
-    snap_note = (
-        f"验证于{snap['updated_at']}"
-        if (snap["exists"] and not snap["stale"] and len(snap["updated_at"]) == 10)
-        else f"【待填实时核验日期，格式 验证于{today}】"
+    if radar_date:
+        snap_note = f"验证于{radar_date}"
+    elif snap["exists"] and not snap["stale"] and len(snap["updated_at"]) == 10:
+        snap_note = f"验证于{snap['updated_at']}"
+    else:
+        snap_note = f"【待填实时核验日期，格式 验证于{today}】"
+
+    ho_atoms = (handoff_doc or {}).get("atom_ids") or []
+    ho_gaps = (handoff_doc or {}).get("open_gaps") or []
+    bench_line = (
+        "上游交接已引原子：" + "、".join(f"〔{aid}〕" for aid in ho_atoms) + "（核对原话与日期后保留，其余查不到明标【未核验·估算】）"
+        if ho_atoms
+        else "【待填同行对标（格式 同行名：场景·效果·可回访来源与2026年份；或带 〔jl-...〕 原子号；查不到明标【未核验·估算】）】"
     )
+    risk_gap_hint = (
+        "（上游交接缺口：" + "；".join(str(g) for g in ho_gaps) + "）"
+        if ho_gaps else ""
+    )
+    snap_hl_note = ("；快照样本：" + "、".join(snap["highlights"][:3])) if snap.get("highlights") else ""
 
     return (
         "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
@@ -379,23 +383,23 @@ def _build_onepage_text(prod_name, reader, is_soe, roi_res, handoff_doc, snap):
         + "\n"
         + soe_block
         + "\n【最大风险+退出条件】\n"
-        "风险：【待填头号落地风险与前置防控措施】\n"
+        f"风险：【待填头号落地风险与前置防控措施】{risk_gap_hint}\n"
         "退出：首期 90 天试点结束时核心准确率 < 85% 或人工接管率 > 35%，由项目负责人发起并在 2 周内关停止损\n\n"
         "【同行对标】\n"
-        "【待填同行对标（格式 同行名：场景·效果·可回访来源与2026年份；或带 〔jl-...〕 原子号；查不到明标【未核验·估算】）】\n\n"
+        f"{bench_line}\n\n"
         "【申请事项】\n"
         f"{ask_budget}\n"
         "2. 人力：【待填业务与技术配合人力及周期】\n"
         f"3. 授权：{rmeta['ask_hint']}\n\n"
         "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-        f"技术标注：{tech_str} · {snap_note}\n"
+        f"技术标注：{tech_str} · {snap_note}{snap_hl_note}\n"
         f"成本标注：【待填模型 API / 算力 / 人力单价来源】 · {snap_note}\n"
         "⚠️ 本报告仅供参考，不构成投资决策。建议首期试点验证达标后扩量。\n"
         "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
     )
 
 
-def _build_report_text(prod_name, onepage_filename, reader, is_soe, roi_res, snap):
+def _build_report_text(prod_name, onepage_filename, reader, is_soe, roi_res, snap, handoff_doc=None):
     rmeta = READER_META.get(reader, READER_META["ceo"])
     today = time.strftime("%Y-%m-%d")
     roi_md = RC.render_markdown(roi_res) if roi_res else "【待运行 roi_calc.py 填入三场景 ROI、NPV/IRR、Full TCO 与 3 年现金流表】"
@@ -403,6 +407,28 @@ def _build_report_text(prod_name, onepage_filename, reader, is_soe, roi_res, sna
         f"验证于{snap['updated_at']}"
         if (snap["exists"] and not snap["stale"] and len(snap["updated_at"]) == 10)
         else f"【待填实时核验日期，格式 验证于{today}】"
+    )
+    ho = handoff_doc or {}
+    ho_summary = ho.get("summary") or ""
+    ho_atoms = ho.get("atom_ids") or []
+    ho_gaps = ho.get("open_gaps") or []
+    baseline_line = (
+        f"- **上游诊断基线（来源 `lj-{ho.get('source_skill', 'upstream')}-skill`）**：{ho_summary}\n"
+        if ho_summary
+        else "- **业务痛点与基线**：【待填当前流程耗时、差错率或损失基线，无实测数据须标【未核验·估算】并附推算依据】\n"
+    )
+    atom_block = (
+        "- **上游交接已引原子清单**：" + "、".join(f"〔{aid}〕" for aid in ho_atoms) + "（核对原文后保留，勿扩写为行业普遍值）\n"
+        if ho_atoms
+        else "- 【待填可回访同行案例或 `〔jl-...〕` 采购公示原子线索；单点采购包不得表述为行业平均水平】\n"
+    )
+    gap_block = (
+        "\n### 上游交接待补数据缺口\n\n" + "\n".join(f"- {g}" for g in ho_gaps) + "\n"
+        if ho_gaps else ""
+    )
+    snap_hl_line = (
+        f"- **技术栈快照摘要**：" + "、".join(snap["highlights"]) + "\n"
+        if snap.get("highlights") else ""
     )
 
     soe_chapters = ""
@@ -445,13 +471,15 @@ def _build_report_text(prod_name, onepage_filename, reader, is_soe, roi_res, sna
         "## 1. 一页纸决策摘要\n\n"
         f"独立成文见同目录 `{onepage_filename}`（可由 `export_pdf.py` 直接导出高管版 A4 PDF）。\n\n"
         "## 2. 现状与痛点（含不做 AI 的代价）\n\n"
-        "- **业务痛点与基线**：【待填当前流程耗时、差错率或损失基线，无实测数据须标【未核验·估算】并附推算依据】\n"
+        f"{baseline_line}"
         "- **为什么传统 RPA / BI 解决不了**：【待填非结构化输入、跨系统语义推理或动态异常处理边界】\n"
-        "- **延迟立项的机会成本**：【待填每推迟一季度的持续损耗或同业差距】\n\n"
+        "- **延迟立项的机会成本**：【待填每推迟一季度的持续损耗或同业差距】\n"
+        f"{gap_block}\n"
         "## 3. 行业对标与竞争态势\n\n"
-        "- 【待填可回访同行案例或 `〔jl-...〕` 采购公示原子线索；单点采购包不得表述为行业平均水平】\n\n"
+        f"{atom_block}\n"
         "## 4. 方案建议与技术架构治理\n\n"
         f"- **核心技术栈与雷达环位**：【待填选型】 [Adopt]（{snap_note}）\n"
+        f"{snap_hl_line}"
         "- **成本核验口径**：【待填 API / 算力 / 实施单价与来源】（" + snap_note + "）\n"
         "- **AI 网关预算熔断与安全护栏**：70% 预算告警、90% 自动路由至轻量模型、100% 硬封顶转人工；高危外部写操作强制停在人工确认门。\n\n"
         "## 5. ROI 与全生命周期 TCO 测算\n\n"
@@ -465,6 +493,7 @@ def _build_report_text(prod_name, onepage_filename, reader, is_soe, roi_res, sna
         "| 费用失控风险 | 多轮 Agent 循环导致 Token 激增 | 网关循环上限 + 语义缓存 + 70%/90%/100% 熔断 | 单次成功交付成本超基线 30% |\n"
         "| 幻觉与合规风险 | 编造条款或敏感数据外泄 | 强制原文溯源、PII 前置脱敏、查不到转人工 | 严重越权/泄密事件 > 0 即刻熔断 |\n"
         "| 供应商锁定风险 | 模型涨价或停服 | 统一 OpenAI 兼容网关 + 提示词与评测集本地版本化 | 切换备选模型耗时不超过 3 个工作日 |\n"
+        f"{gap_block}"
         + soe_chapters
         + "\n## 8. 申请事项\n\n"
         "- **预算与拨款方式**：【待填首期试点拨款与全年预算】\n"
@@ -491,6 +520,7 @@ def cmd_scaffold(
     annual_benefit=None,
     daily_tasks=None,
     stage_gate=False,
+    roi_input="",
     state_path="",
 ):
     proj = os.path.abspath(project_dir)
@@ -508,24 +538,51 @@ def cmd_scaffold(
     soe_mode = st_doc.get("soe_mode") or prof.get("soe_mode") or ("国企" if eff_reader == "soe" else "")
     is_soe = _is_soe_mode(soe_mode, eff_reader)
 
-    # 若传了财务参数或 handoff 带有 cost_summary，自动跑确定性 roi_calc
+    # 统一消费 roi_calc.py 全量参数契约（--roi-input > CLI 快捷参数 > handoff.cost_summary）
+    roi_cfg = {}
+    if roi_input:
+        if not os.path.isfile(roi_input):
+            _emit(f"✘ ROI 参数文件不存在：{roi_input}")
+            return 2
+        roi_cfg = json.load(io.open(roi_input, encoding="utf-8-sig"))
+
     cs = (handoff_doc or {}).get("cost_summary") or {}
-    eff_capex = capex if capex is not None else cs.get("capex_wan")
-    eff_opex = opex if opex is not None else cs.get("opex_wan", 0.0)
-    eff_ben = annual_benefit if annual_benefit is not None else cs.get("annual_benefit_wan")
+    eff_capex = capex if capex is not None else roi_cfg.get("capex_wan", cs.get("capex_wan"))
+    eff_opex = opex if opex is not None else roi_cfg.get("opex_wan", cs.get("opex_wan", 0.0))
+    eff_ben = annual_benefit if annual_benefit is not None else roi_cfg.get("annual_benefit_wan", cs.get("annual_benefit_wan"))
+    eff_daily = daily_tasks if daily_tasks is not None else roi_cfg.get("daily_tasks")
     roi_res = None
     if eff_capex is not None and eff_ben is not None:
         ai_tco = None
         tot_opex = float(eff_opex or 0.0)
-        if daily_tasks is not None:
-            ai_tco = RC.compute_ai_tco(daily_tasks=daily_tasks, steady_non_ai_opex_wan=tot_opex)
+        if eff_daily is not None:
+            sal = roi_cfg.get("monthly_salary_yuan")
+            derived_hourly = round(float(sal) / 21.75 / 8.0, 2) if sal is not None else 86.0
+            ai_tco = RC.compute_ai_tco(
+                daily_tasks=eff_daily,
+                workdays=roi_cfg.get("workdays", 250.0),
+                calls_per_task=roi_cfg.get("calls_per_task", 3.0),
+                tokens_per_call_k=roi_cfg.get("tokens_per_call_k", 4.0),
+                price_per_1k_yuan=roi_cfg.get("price_per_1k_yuan", 0.004),
+                cache_hit_rate=roi_cfg.get("cache_hit_rate", 0.25),
+                hitl_rate=roi_cfg.get("hitl_rate", 0.15),
+                hitl_minutes=roi_cfg.get("hitl_minutes", 5.0),
+                hitl_hourly_yuan=roi_cfg.get("hitl_hourly_yuan", derived_hourly),
+                gateway_annual_wan=roi_cfg.get("gateway_annual_wan", 0.0),
+                task_success_rate=roi_cfg.get("task_success_rate", 0.90),
+                steady_non_ai_opex_wan=tot_opex,
+            )
             tot_opex = round(tot_opex + ai_tco["annual_ai_opex_wan"], 2)
         roi_res = RC.calculate_proposal(
             eff_capex,
             tot_opex,
             eff_ben,
-            hidden_cost_pct=10.0,
-            stage_gate=bool(stage_gate or eff_reader in ("cfo", "ceo", "soe")),
+            hidden_cost_pct=roi_cfg.get("hidden_cost_pct", 10.0),
+            year1_benefit_ratio=roi_cfg.get("year1_benefit_ratio", 0.5),
+            roi_basis=roi_cfg.get("roi_basis", "avg3y"),
+            discount_rate_pct=roi_cfg.get("discount_rate_pct", 8.0),
+            stage_gate=bool(stage_gate or roi_cfg.get("stage_gate") or eff_reader in ("cfo", "ceo", "soe")),
+            pilot_ratio=roi_cfg.get("pilot_ratio", 0.30),
             ai_tco=ai_tco,
         )
         _atomic_write(os.path.join(proj, ".lj", "roi_result.json"), json.dumps(roi_res, ensure_ascii=False, indent=2) + "\n")
@@ -540,7 +597,7 @@ def cmd_scaffold(
         _atomic_write(onepage_fp, _build_onepage_text(prod_name, eff_reader, is_soe, roi_res, handoff_doc, snap))
         written.append(onepage_fn)
     if kind in ("report", "both"):
-        _atomic_write(report_fp, _build_report_text(prod_name, onepage_fn, eff_reader, is_soe, roi_res, snap))
+        _atomic_write(report_fp, _build_report_text(prod_name, onepage_fn, eff_reader, is_soe, roi_res, snap, handoff_doc=handoff_doc))
         written.append("立项提案报告.md")
 
     _emit(f"✔ 已生成提案骨架（reader={eff_reader}, soe={is_soe}，共 {len(written)} 份）：" + "、".join(written))
@@ -548,12 +605,46 @@ def cmd_scaffold(
     return 0
 
 
+def _normalize_md_for_numbers(text):
+    """剥离 Markdown 强调符与反引号，避免 **中性** 等排版修饰绕过数字防打架校验。"""
+    s = str(text or "")
+    s = s.replace("**", "").replace("__", "").replace("`", "")
+    s = s.replace("　", " ")
+    return s
+
+
 def _extract_neutral_payback(text):
-    m = re.search(r"中性[^\n]*?(?:回收期|回本时间)[^\d\n]*([0-9]+(?:\.[0-9]+)?)", text or "")
+    norm = _normalize_md_for_numbers(text)
+    m = re.search(r"中性[^\n]*?(?:回收期|回本时间)[^\d\n]*([0-9]+(?:\.[0-9]+)?)", norm)
     if m:
         return m.group(1)
-    m_tbl = re.search(r"\|\s*中性\s*\|[^|\n]*\|[^|\n]*\|[^|\n]*\|\s*([0-9]+(?:\.[0-9]+)?)\s*\|", text or "")
+    m_tbl = re.search(r"\|\s*中性\s*\|[^|\n]*\|[^|\n]*\|[^|\n]*\|\s*([0-9]+(?:\.[0-9]+)?)\s*\|", norm)
     return m_tbl.group(1) if m_tbl else None
+
+
+def _extract_npv(text):
+    norm = _normalize_md_for_numbers(text)
+    m = re.search(r"NPV[^\n]{0,28}?(-?[0-9]+(?:\.[0-9]+)?)\s*万", norm, re.I)
+    return m.group(1) if m else None
+
+
+def _extract_irr(text):
+    norm = _normalize_md_for_numbers(text)
+    m = re.search(r"IRR[^\n]{0,16}?(-?[0-9]+(?:\.[0-9]+)?)\s*%", norm, re.I)
+    return m.group(1) if m else None
+
+
+def _extract_year1_cost(text):
+    norm = _normalize_md_for_numbers(text)
+    m = re.search(r"首年总(?:计|成本|预算)[^0-9\n]{0,8}([0-9]+(?:\.[0-9]+)?)\s*万", norm)
+    return m.group(1) if m else None
+
+
+def _num_diff_exceeds(a, b, tol=0.15):
+    try:
+        return abs(float(a) - float(b)) > tol
+    except Exception:
+        return str(a) != str(b)
 
 
 def _run_gate_sub(args_list, state_path=""):
@@ -623,6 +714,13 @@ def verify_target(target, check_stack=True, record_lessons=False, state_path="")
 
     onepage_pb = None
     report_pb = None
+    roi_truth = None
+    roi_truth_path = os.path.join(proj_dir, ".lj", "roi_result.json")
+    if os.path.isfile(roi_truth_path):
+        try:
+            roi_truth = json.load(io.open(roi_truth_path, encoding="utf-8-sig"))
+        except Exception:
+            roi_truth = None
 
     for fp in docs:
         rel = os.path.basename(fp)
@@ -641,13 +739,41 @@ def verify_target(target, check_stack=True, record_lessons=False, state_path="")
         if rc_at != 0:
             errors.append(f"{rel} 未通过 gate.py atoms 公告回指校验：{out_at.splitlines()[-1] if out_at else 'rc=' + str(rc_at)}")
 
+        pb_val = _extract_neutral_payback(txt)
         if rel.startswith("一页纸"):
-            onepage_pb = _extract_neutral_payback(txt)
+            onepage_pb = pb_val
         elif rel.startswith("立项提案报告"):
-            report_pb = _extract_neutral_payback(txt)
+            report_pb = pb_val
 
-    if onepage_pb and report_pb and onepage_pb != report_pb:
+        # 结构化财务真值反向校验（消除表格加粗等格式变体绕过）
+        if isinstance(roi_truth, dict):
+            sc_neu = next((s for s in (roi_truth.get("scenarios") or []) if s.get("scenario") == "中性"), None)
+            truth_pb = (sc_neu or {}).get("payback_months")
+            truth_npv = (roi_truth.get("financial_metrics") or {}).get("npv_3y_wan")
+            truth_irr = (roi_truth.get("financial_metrics") or {}).get("irr_3y_pct")
+            truth_y1 = (roi_truth.get("inputs") or {}).get("year1_total_cost_wan")
+            if pb_val is not None and truth_pb is not None and _num_diff_exceeds(pb_val, truth_pb):
+                errors.append(f"财务真值不一致：{rel} 中性回收期 {pb_val} 月 ≠ roi_result.json ({truth_pb} 月)")
+            npv_val = _extract_npv(txt)
+            if npv_val is not None and truth_npv is not None and _num_diff_exceeds(npv_val, truth_npv):
+                errors.append(f"财务真值不一致：{rel} NPV {npv_val} 万 ≠ roi_result.json ({truth_npv} 万)")
+            irr_val = _extract_irr(txt)
+            if irr_val is not None and truth_irr is not None and _num_diff_exceeds(irr_val, truth_irr):
+                errors.append(f"财务真值不一致：{rel} IRR {irr_val}% ≠ roi_result.json ({truth_irr}%)")
+            y1_val = _extract_year1_cost(txt)
+            if y1_val is not None and truth_y1 is not None and _num_diff_exceeds(y1_val, truth_y1):
+                errors.append(f"财务真值不一致：{rel} 首年总成本 {y1_val} 万 ≠ roi_result.json ({truth_y1} 万)")
+
+    if onepage_pb and report_pb and _num_diff_exceeds(onepage_pb, report_pb):
         errors.append(f"跨文档回本周期不一致：一页纸中性回收期为 {onepage_pb} 月，完整报告为 {report_pb} 月")
+
+    # 若存在对应 state-proposal.json，顺带校一次状态结构
+    sp_check = _default_state_path(state_path)
+    if os.path.isdir(ap) and os.path.isfile(sp_check):
+        rc_st, out_st = _run_gate_sub(["state"], state_path=sp_check)
+        if rc_st != 0:
+            fail_st = [ln.strip() for ln in out_st.splitlines() if "❌" in ln or "FAIL" in ln]
+            errors.append("state-proposal.json 未通过 gate.py state 校验：" + (" | ".join(fail_st[:3]) or out_st[-180:]))
 
     if check_stack:
         snap = _load_stack_freshness()
@@ -800,6 +926,62 @@ def _selfcheck():
         act_hits = LS.query(SKILL_NAME, scopes=["general"], top_k=5, max_chars=600) if LS else []
         ok("cross-project verify --record-lessons promotes lesson to active",
            LS is not None and len(cands) >= 1 and len(act_hits) >= 1)
+
+        # 11. 无损交接：atom_ids、open_gaps 与雷达日期同时进入一页纸与完整报告
+        ho2_path = os.path.join(tmp, "handoff_full.json")
+        _atomic_write(ho2_path, json.dumps({
+            "schema_version": "handoff-1",
+            "source_skill": "industry",
+            "target_skill": "proposal",
+            "created_at": "2026-12-28T01:00:00Z",
+            "customer_tier": "M",
+            "soe_mode": "民企",
+            "summary": "发票审核耗时长",
+            "atom_ids": ["jl-h01"],
+            "radar_snapshot": [{"name": "RAGFlow", "ring": "Adopt", "verified_at": "2026-12-27"}],
+            "cost_summary": {"capex_wan": 12.0, "opex_wan": 3.0, "annual_benefit_wan": 48.0},
+            "open_gaps": ["历史错付明细待财务导出"],
+        }, ensure_ascii=False))
+        ho2_dir = os.path.join(tmp, "ho2_proj")
+        cmd_init(ho2_dir, name="无损交接测试", reader="cfo", from_handoff=ho2_path)
+        cmd_scaffold(ho2_dir, kind="both", reader="cfo")
+        ho2_op = io.open(os.path.join(ho2_dir, "一页纸-无损交接测试.md"), encoding="utf-8").read()
+        ho2_rp = io.open(os.path.join(ho2_dir, "立项提案报告.md"), encoding="utf-8").read()
+        ok("lossless handoff propagates atom_ids, open_gaps, and radar date to both docs",
+           "jl-h01" in ho2_op and "jl-h01" in ho2_rp
+           and "历史错付明细待财务导出" in ho2_op and "历史错付明细待财务导出" in ho2_rp
+           and "验证于2026-12-27" in ho2_op)
+
+        # 12. 加粗表格 **中性** 与 NPV 漂移均必须被结构化真值校验拦截
+        bold_rp = os.path.join(cfo_dir, "立项提案报告.md")
+        bold_txt = re.sub(
+            r"\|\s*中性\s*\|[^|\n]*\|[^|\n]*\|[^|\n]*\|\s*[0-9.]+\s*\|",
+            "| **中性** | 1.0× | 48.0 | 100.0% | 99.9 |",
+            fill_common(io.open(os.path.join(cfo_dir, "立项提案报告.md"), encoding="utf-8").read()),
+        )
+        _atomic_write(bold_rp, bold_txt)
+        e_bold, _ = verify_target(cfo_dir, check_stack=False)
+        ok("verify catches bold '**中性**' table payback drift",
+           any("99.9" in e for e in e_bold))
+
+        npv_txt = re.sub(r"(3 年净现值（NPV[^\n]*?)(-?[0-9.]+)(\s*万元)", r"\g<1>999.9\g<3>", fill_common(rp_raw))
+        _atomic_write(bold_rp, npv_txt)
+        e_npv, _ = verify_target(cfo_dir, check_stack=False)
+        ok("verify catches NPV drift against .lj/roi_result.json truth",
+           any("NPV" in e and "999.9" in e for e in e_npv))
+
+        # 13. --roi-input 透传自定义 hitl_rate 与 discount_rate_pct
+        ri_path = os.path.join(tmp, "roi_params.json")
+        _atomic_write(ri_path, json.dumps({
+            "capex_wan": 10.0, "opex_wan": 2.0, "annual_benefit_wan": 40.0,
+            "daily_tasks": 200, "hitl_rate": 0.40, "discount_rate_pct": 12.0,
+        }, ensure_ascii=False))
+        ri_dir = os.path.join(tmp, "roi_in_proj")
+        cmd_init(ri_dir, name="参数透传", reader="cfo", soe_mode="民企")
+        cmd_scaffold(ri_dir, kind="onepage", roi_input=ri_path)
+        ri_res = json.load(io.open(os.path.join(ri_dir, ".lj", "roi_result.json"), encoding="utf-8"))
+        ok("scaffold --roi-input forwards hitl_rate and discount_rate_pct",
+           ri_res["ai_tco"]["hitl_rate"] == 0.40 and ri_res["financial_metrics"]["discount_rate_pct"] == 12.0)
     finally:
         for k, old in (("LJ_STATE_DIR", old_state_env), ("LJ_LESSONS_DIR", old_lessons_env), ("LJ_STACK_SNAPSHOT", old_snap_env)):
             if old is None:
@@ -849,6 +1031,7 @@ def main(argv=None):
     p_sc.add_argument("--annual-benefit", type=float, default=None)
     p_sc.add_argument("--daily-tasks", type=float, default=None)
     p_sc.add_argument("--stage-gate", action="store_true")
+    p_sc.add_argument("--roi-input", default="", help="复用 roi_calc.py 同构 JSON 参数文件")
     p_sc.add_argument("--state", default="")
 
     p_vr = sub.add_parser("verify")
@@ -880,6 +1063,7 @@ def main(argv=None):
     lsn_sub.add_parser("prune")
     pl_prm = lsn_sub.add_parser("promote")
     pl_prm.add_argument("lesson_id")
+    pl_prm.add_argument("--suite-root", default=None)
     pl_prm.add_argument("--no-gate", action="store_true")
 
     ns = ap.parse_args(args_in)
@@ -897,7 +1081,8 @@ def main(argv=None):
         return cmd_scaffold(
             ns.dir, kind=ns.kind, reader=ns.reader, name=ns.name,
             capex=ns.capex, opex=ns.opex, annual_benefit=ns.annual_benefit,
-            daily_tasks=ns.daily_tasks, stage_gate=ns.stage_gate, state_path=ns.state,
+            daily_tasks=ns.daily_tasks, stage_gate=ns.stage_gate,
+            roi_input=ns.roi_input, state_path=ns.state,
         )
     if ns.cmd == "verify":
         errs, warns = verify_target(
@@ -962,13 +1147,18 @@ def main(argv=None):
             _emit(f"✔ 已退场 {len(retired)} 条超期经验" + (f"：{', '.join(retired)}" if retired else ""))
             return 0
         if ns.lessons_cmd == "promote":
-            res = LS.promote(SKILL_NAME, ns.lesson_id, _SUITE_ROOT, run_gate=not ns.no_gate)
+            res = LS.promote(SKILL_NAME, ns.lesson_id, suite_root=ns.suite_root, run_gate=not ns.no_gate)
             if not res["ok"]:
-                _emit(f"✘ 晋升门禁失败，已自动回滚 {res['ref_path']}（rc={res['gate_rc']}）")
-                if res.get("gate_output"):
-                    _emit(res["gate_output"])
+                if res.get("rolled_back"):
+                    _emit(f"✘ 晋升门禁失败，已自动回滚 {res['ref_path']}（rc={res['gate_rc']}）")
+                    if res.get("gate_output"):
+                        _emit(res["gate_output"])
+                else:
+                    _emit(f"✘ 晋升拒绝：{res.get('error') or '未知错误'}")
                 return 1
             _emit(f"✔ 已晋升 {ns.lesson_id} → {res['ref_path']}")
+            if res.get("hint"):
+                _emit(f"  提示：{res['hint']}")
             return 0
         p_lsn.print_help()
         return 2

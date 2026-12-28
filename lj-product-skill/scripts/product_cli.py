@@ -30,12 +30,18 @@ from datetime import datetime, timezone
 
 _SUITE_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 _SUITE_SCRIPTS = os.path.join(_SUITE_ROOT, "lj-skills", "scripts")
-if os.path.isdir(_SUITE_SCRIPTS) and _SUITE_SCRIPTS not in sys.path:
-    sys.path.insert(0, _SUITE_SCRIPTS)
+_RADAR_SCRIPTS = os.path.join(_SUITE_ROOT, "lj-tech-radar", "scripts")
+for _p in (_SUITE_SCRIPTS, _RADAR_SCRIPTS):
+    if os.path.isdir(_p) and _p not in sys.path:
+        sys.path.insert(0, _p)
 try:
     import lessons_store as LS
 except Exception:
     LS = None
+try:
+    import stack_sync as SS
+except Exception:
+    SS = None
 
 SKILL_NAME = "lj-product-skill"
 STACK_TTL_DAYS = 14
@@ -217,10 +223,11 @@ def _default_stack_snapshot_path():
 
 
 def _load_stack_freshness(ttl_days=STACK_TTL_DAYS):
-    """只读读取动态技术栈快照，返回鲜活度与最多 5 条活跃槽位摘要。"""
-    sp = _default_stack_snapshot_path()
-    info = {
-        "path": sp,
+    """委托 lj-tech-radar/scripts/stack_sync.py 作为唯一权威快照摘要解析层。"""
+    if SS is not None:
+        return SS.summarize_snapshot(ttl_days=ttl_days, max_highlights=5)
+    return {
+        "path": _default_stack_snapshot_path(),
         "exists": False,
         "stale": True,
         "age_days": None,
@@ -228,66 +235,11 @@ def _load_stack_freshness(ttl_days=STACK_TTL_DAYS):
         "fresh_count": 0,
         "highlights": [],
     }
-    if not os.path.isfile(sp):
-        return info
-    try:
-        doc = json.load(io.open(sp, encoding="utf-8", errors="replace"))
-    except Exception:
-        return info
-    if not isinstance(doc, dict):
-        return info
-    info["exists"] = True
-    entries = doc.get("entries") if isinstance(doc.get("entries"), dict) else {}
-    dates = [
-        str(v.get("retrieved_at") or "")[:10]
-        for v in entries.values()
-        if isinstance(v, dict) and v.get("retrieved_at")
-    ]
-    stamp = str(doc.get("updated_at") or "")[:10] or (max(dates) if dates else "")
-    info["updated_at"] = stamp
-    today = datetime.now(timezone.utc).date()
-    if len(stamp) == 10:
-        try:
-            dt = datetime.strptime(stamp, "%Y-%m-%d").date()
-            age = max(0, (today - dt).days)
-            info["age_days"] = age
-            info["stale"] = age > ttl_days
-        except ValueError:
-            info["stale"] = True
-    highlights = []
-    fresh_n = 0
-    for key in sorted(entries):
-        item = entries[key]
-        if not isinstance(item, dict):
-            continue
-        rdate = str(item.get("retrieved_at") or "")[:10]
-        is_fresh = False
-        if len(rdate) == 10:
-            try:
-                is_fresh = (today - datetime.strptime(rdate, "%Y-%m-%d").date()).days <= ttl_days
-            except ValueError:
-                is_fresh = False
-        if is_fresh:
-            fresh_n += 1
-        if is_fresh and len(highlights) < 5:
-            ver = item.get("latest_version") or item.get("version") or item.get("status") or ""
-            label = f"`{key}` ({ver}, {rdate})" if ver else f"`{key}` ({rdate})"
-            highlights.append(label)
-    info["fresh_count"] = fresh_n
-    info["highlights"] = highlights
-    return info
 
 
 def _render_stack_section(snap):
-    if snap["exists"] and not snap["stale"]:
-        lines = [
-            "## 技术栈基线快照",
-            "",
-            f"- 快照日期：{snap['updated_at']}（距今 {snap['age_days']} 天，新鲜项 {snap['fresh_count']} 条）",
-        ]
-        if snap["highlights"]:
-            lines.append("- 已核验样本：" + "、".join(snap["highlights"]))
-        return "\n".join(lines) + "\n\n"
+    if SS is not None:
+        return SS.render_snapshot_markdown(snap, ttl_days=STACK_TTL_DAYS)
     return (
         "## 技术栈基线快照\n\n"
         "- ⚠ 当前技术栈快照缺失或超过 14 天，定型前请先执行 `python lj-tech-radar/scripts/stack_sync.py refresh`。\n\n"
@@ -1034,7 +986,13 @@ def _selfcheck():
     _write(fresh_snap_path, json.dumps({
         "schema": "stack-snapshot-1",
         "updated_at": today_iso,
-        "entries": {"dify": {"latest_version": "1.10.0", "retrieved_at": today_iso}},
+        "entries": {
+            "dify": {
+                "activity": "active",
+                "retrieved_at": today_iso,
+                "signals": {"github": {"latest_release": "v1.21.1"}},
+            }
+        },
     }, ensure_ascii=False))
     _write(stale_snap_path, json.dumps({
         "schema": "stack-snapshot-1",
@@ -1138,7 +1096,7 @@ def _selfcheck():
         cmd_init(fresh_ai, mode="delivery", track="fast", product_type="ai-agent", name="鲜活AI")
         fresh_econ = io.open(os.path.join(fresh_ai, "AI_ECONOMICS_AND_GATES.md"), encoding="utf-8").read()
         ok("init writes fresh stack snapshot into AI_ECONOMICS_AND_GATES.md",
-           "技术栈基线快照" in fresh_econ and "dify" in fresh_econ)
+           "技术栈基线快照" in fresh_econ and "dify" in fresh_econ and "v1.21.1" in fresh_econ and "active" in fresh_econ)
         os.environ["LJ_STACK_SNAPSHOT"] = stale_snap_path
         _e_st, w_st = verify_project(clean, check_stack=True)
         ok("verify warns on stale stack snapshot for ai-agent",
@@ -1233,6 +1191,7 @@ def main(argv=None):
     lsn_sub.add_parser("prune")
     pl_prm = lsn_sub.add_parser("promote")
     pl_prm.add_argument("lesson_id")
+    pl_prm.add_argument("--suite-root", default=None)
     pl_prm.add_argument("--no-gate", action="store_true")
 
     p_prog = sub.add_parser("progress")
@@ -1322,13 +1281,18 @@ def main(argv=None):
             _emit(f"✔ 已退场 {len(retired)} 条超期经验" + (f"：{', '.join(retired)}" if retired else ""))
             return 0
         if ns.lessons_cmd == "promote":
-            res = LS.promote(SKILL_NAME, ns.lesson_id, _SUITE_ROOT, run_gate=not ns.no_gate)
+            res = LS.promote(SKILL_NAME, ns.lesson_id, suite_root=ns.suite_root, run_gate=not ns.no_gate)
             if not res["ok"]:
-                _emit(f"✘ 晋升门禁失败，已自动回滚 {res['ref_path']}（rc={res['gate_rc']}）")
-                if res.get("gate_output"):
-                    _emit(res["gate_output"])
+                if res.get("rolled_back"):
+                    _emit(f"✘ 晋升门禁失败，已自动回滚 {res['ref_path']}（rc={res['gate_rc']}）")
+                    if res.get("gate_output"):
+                        _emit(res["gate_output"])
+                else:
+                    _emit(f"✘ 晋升拒绝：{res.get('error') or '未知错误'}")
                 return 1
             _emit(f"✔ 已晋升 {ns.lesson_id} → {res['ref_path']}")
+            if res.get("hint"):
+                _emit(f"  提示：{res['hint']}")
             return 0
         p_lsn.print_help()
         return 2

@@ -1,5 +1,26 @@
 # lj-skills 更新日志
 
+## v2.14.5（2026-12-28）
+
+基于 `/intended-vs-implemented` 审计结果，从结构层面根治 `v2.14.3`–`v2.14.4` 的六处契约与实现落差。
+
+### 结构性修复
+
+- **单一权威快照摘要层（`stack_sync.py`）**：
+  - 新增 `summarize_snapshot()` 与 `render_snapshot_markdown()`，直接按 `stack-snapshot-1` 真实结构解析 `signals.github.latest_release` / `signals.pypi.version` / `signals.npm.version` / `signals.pricing` / `activity`；
+  - `product_cli.py` 与 `proposal_cli.py` 删除各自重复的解析逻辑，统一复用权威接口。
+- **区分运行态安装目录与 Git 源码仓（`lessons_store.py`）**：
+  - 新增 `resolve_source_repo()`，优先按 `--suite-root` / `LJ_SUITE_REPO` / 本地 `.git` / `update-check.json` 的 `repo_root` 定位源码仓；
+  - `promote()` 默认拒绝写入非 Git 的运行态安装目录（防止破坏 `skills-lock.json` 并在下次升级被静默覆盖）。
+- **无损交接与结构化财务真值核验（`proposal_cli.py`）**：
+  - `scaffold` 将 `handoff.json` 同时透传至一页纸与完整报告（完整保留 `atom_ids`、`open_gaps` 与雷达核验日期），并新增 `--roi-input` 复用 `roi_calc.py` 全量参数契约；
+  - `verify` 在归一化 Markdown 后（消除 `| **中性** |` 等加粗绕过）直接对照 `.lj/roi_result.json` 核验中性回收期、NPV、IRR 与首年总成本，并在目录模式顺带校验 `state-proposal.json`。
+- **更新器通道隔离与完整受管集回滚（`upgrade.py`）**：
+  - `check_update()` 在 `ok_git` / `ok_atom` 切换时清空对方通道旧字段，防止残留陈旧 `remote_version`；`_restore_backup()` 回滚时清理备份后新增的受管技能目录；`User-Agent` 改为动态读取本地版本号。
+- **宿主 Hook Schema 门禁（`build-plugin.py`）**：
+  - `gate_command()` 按宿主区分协议（`claude` 输出单字符串 `command` 且不含 `args`、`qoder` 保留 `command + args`）；
+  - 新增 `verify_hooks_schema()` 并接入 `build-plugin.py verify`（即 `audit.py`），永久拦截宿主格式错配。
+
 ## v2.14.4（2026-12-27）
 
 面向 2026 年底民企 CFO/CTO 投委会与央国企「AI+」双线评审标准，全面升级 `lj-proposal-skill` 的财务核算深度、跨平台编排 CLI、角色化反对预案、国企验收清单与高管版 A4 PDF 导出，并接入共享运行时经验库与动态技术栈鲜活度底座。

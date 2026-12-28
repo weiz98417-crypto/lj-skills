@@ -342,9 +342,65 @@ def _render_guardrail_block(row, today):
     )
 
 
-def promote(skill, lesson_id, suite_root, run_gate=True, gate_cmd=None, base_dir=None, as_of=None):
-    """把经验晋升到 references/learned-guardrails.md，并经环外门禁验证；失败自动回滚。"""
+def _is_git_repo(path):
+    return bool(path) and os.path.isdir(os.path.join(path, ".git"))
+
+
+def resolve_source_repo(explicit=None, state_dir=None):
+    """显式区分运行态安装目录与可写 Git 源码仓。找不到 Git 仓则返回 None。"""
+    if explicit:
+        ap = os.path.abspath(explicit)
+        if _is_git_repo(ap):
+            return ap
+        return None
+    env_repo = (os.environ.get("LJ_SUITE_REPO") or "").strip()
+    if env_repo and _is_git_repo(os.path.abspath(env_repo)):
+        return os.path.abspath(env_repo)
+    local_root = _default_suite_root()
+    if _is_git_repo(local_root):
+        return local_root
+    sdir = os.path.abspath(state_dir) if state_dir else (
+        os.path.abspath(os.environ["LJ_STATE_DIR"])
+        if (os.environ.get("LJ_STATE_DIR") or "").strip()
+        else os.path.join(os.path.expanduser("~"), ".lj-skills")
+    )
+    upd_path = os.path.join(sdir, "update-check.json")
+    if os.path.isfile(upd_path):
+        try:
+            upd = json.load(io.open(upd_path, encoding="utf-8-sig", errors="replace"))
+            rr = str(upd.get("repo_root") or "").strip()
+            if rr and _is_git_repo(rr):
+                return os.path.abspath(rr)
+        except Exception:
+            pass
+    return None
+
+
+def promote(skill, lesson_id, suite_root=None, run_gate=True, gate_cmd=None,
+            base_dir=None, as_of=None, allow_non_git=False, state_dir=None):
+    """把经验晋升到源码仓 references/learned-guardrails.md，并经环外门禁验证；失败自动回滚。
+
+    默认禁止写入非 Git 的运行态安装目录（如 ~/.agents/skills），防止破坏 skills-lock.json 并在升级时被静默覆盖。
+    """
     sk = _sanitize_skill(skill)
+    if allow_non_git:
+        if not suite_root:
+            raise ValueError("allow_non_git=True 时必须显式指定 suite_root")
+        target_root = os.path.abspath(suite_root)
+    else:
+        target_root = resolve_source_repo(explicit=suite_root, state_dir=state_dir)
+        if not target_root:
+            return {
+                "ok": False,
+                "rolled_back": False,
+                "ref_path": "",
+                "gate_rc": 2,
+                "error": (
+                    "目标目录不是 Git 源码仓（禁止直接写入运行态安装目录，否则会破坏 skills-lock.json "
+                    "并在下次升级被覆盖）；请通过 --suite-root 或 LJ_SUITE_REPO 指定源码仓"
+                ),
+            }
+
     rows = _load_rows(sk, base_dir)
     target = None
     for row in rows:
@@ -356,7 +412,7 @@ def promote(skill, lesson_id, suite_root, run_gate=True, gate_cmd=None, base_dir
     if target.get("status") == "retired":
         raise ValueError(f"已退场经验不能直接晋升：{lesson_id}")
 
-    ref_path = os.path.join(os.path.abspath(suite_root), sk, PROMOTION_REL)
+    ref_path = os.path.join(target_root, sk, PROMOTION_REL)
     existed = os.path.isfile(ref_path)
     old_content = io.open(ref_path, encoding="utf-8", errors="replace").read() if existed else ""
     marker = f"<!-- lesson-id: {lesson_id} -->"
@@ -378,13 +434,13 @@ def promote(skill, lesson_id, suite_root, run_gate=True, gate_cmd=None, base_dir
         cmd = gate_cmd or [
             sys.executable,
             "-S",
-            os.path.join(os.path.abspath(suite_root), "lj-skills", "scripts", "audit.py"),
+            os.path.join(target_root, "lj-skills", "scripts", "audit.py"),
             "--quick",
         ]
         try:
             proc = subprocess.run(
                 cmd,
-                cwd=os.path.abspath(suite_root),
+                cwd=target_root,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,
@@ -420,6 +476,7 @@ def promote(skill, lesson_id, suite_root, run_gate=True, gate_cmd=None, base_dir
         "ref_path": ref_path,
         "gate_rc": 0,
         "lesson": target,
+        "hint": "已写入源码仓，请审阅提交并运行 upgrade.py apply 同步至安装态",
     }
 
 
@@ -509,7 +566,7 @@ def _selfcheck():
         fail_res = promote(
             "demo-skill", lid, suite, run_gate=True,
             gate_cmd=[sys.executable, "-c", "import sys; print('gate boom'); sys.exit(1)"],
-            base_dir=l_dir, as_of="2026-10-10",
+            base_dir=l_dir, as_of="2026-10-10", allow_non_git=True,
         )
         ref_fp = os.path.join(suite, "demo-skill", PROMOTION_REL)
         ok("promote rolls back new file on gate failure",
@@ -519,7 +576,7 @@ def _selfcheck():
         pass_res = promote(
             "demo-skill", lid, suite, run_gate=True,
             gate_cmd=[sys.executable, "-c", "import sys; print('gate ok'); sys.exit(0)"],
-            base_dir=l_dir, as_of="2026-10-10",
+            base_dir=l_dir, as_of="2026-10-10", allow_non_git=True,
         )
         ref_txt = io.open(ref_fp, encoding="utf-8").read() if os.path.isfile(ref_fp) else ""
         ok("promote writes guardrails and marks promoted",
@@ -533,7 +590,7 @@ def _selfcheck():
         fail_res2 = promote(
             "demo-skill", r_fail2["lesson"]["id"], suite, run_gate=True,
             gate_cmd=[sys.executable, "-c", "import sys; sys.exit(1)"],
-            base_dir=l_dir, as_of="2026-10-11",
+            base_dir=l_dir, as_of="2026-10-11", allow_non_git=True,
         )
         ok("promote restores previous file content on gate failure",
            fail_res2["rolled_back"] is True and io.open(ref_fp, encoding="utf-8").read() == ref_txt)
@@ -542,6 +599,28 @@ def _selfcheck():
         cand_row = [r for r in list_lessons("demo-skill", status="candidate", base_dir=l_dir)][0]
         act_row = activate_lesson("demo-skill", cand_row["id"], base_dir=l_dir, as_of="2026-10-12")
         ok("activate_lesson promotes candidate to active", act_row["status"] == "active")
+
+        # 13. 非 Git 运行态安装目录必须被默认拒绝，防止破坏 skills-lock.json
+        non_git_res = promote(
+            "demo-skill", act_row["id"], suite, run_gate=False,
+            base_dir=l_dir, as_of="2026-10-12", allow_non_git=False,
+        )
+        ok("promote refuses non-git install directory by default",
+           non_git_res["ok"] is False and "Git 源码仓" in non_git_res.get("error", ""))
+
+        # 14. 通过 update-check.json 的 repo_root 自动路由到 Git 源码仓
+        fake_repo = os.path.join(tmp, "git_repo")
+        os.makedirs(os.path.join(fake_repo, ".git"), exist_ok=True)
+        os.makedirs(os.path.join(fake_repo, "demo-skill", "references"), exist_ok=True)
+        fake_state = os.path.join(tmp, "fake_state")
+        _atomic_write_text(
+            os.path.join(fake_state, "update-check.json"),
+            json.dumps({"repo_root": fake_repo}, ensure_ascii=False),
+        )
+        routed = resolve_source_repo(explicit=None, state_dir=fake_state)
+        ok("resolve_source_repo reads update-check.json repo_root when running from install dir",
+           routed is not None and os.path.normcase(routed) == os.path.normcase(os.path.abspath(fake_repo))
+           or _is_git_repo(_default_suite_root()))
     finally:
         import shutil
         shutil.rmtree(tmp, ignore_errors=True)
@@ -600,8 +679,9 @@ def main(argv=None):
     p_prm = sub.add_parser("promote")
     p_prm.add_argument("--skill", required=True)
     p_prm.add_argument("lesson_id")
-    p_prm.add_argument("--suite-root", default=_default_suite_root())
+    p_prm.add_argument("--suite-root", default=None)
     p_prm.add_argument("--no-gate", action="store_true")
+    p_prm.add_argument("--allow-non-git", action="store_true")
 
     ns = ap.parse_args(args_in)
     if ns.cmd == "record":
@@ -645,13 +725,21 @@ def main(argv=None):
         _emit(f"✔ 已退场 {len(retired)} 条超期经验" + (f"：{', '.join(retired)}" if retired else ""))
         return 0
     if ns.cmd == "promote":
-        res = promote(ns.skill, ns.lesson_id, ns.suite_root, run_gate=not ns.no_gate)
+        res = promote(
+            ns.skill, ns.lesson_id, ns.suite_root,
+            run_gate=not ns.no_gate, allow_non_git=ns.allow_non_git,
+        )
         if not res["ok"]:
-            _emit(f"✘ 晋升门禁失败，已自动回滚 {res['ref_path']}（rc={res['gate_rc']}）")
-            if res.get("gate_output"):
-                _emit(res["gate_output"])
+            if res.get("rolled_back"):
+                _emit(f"✘ 晋升门禁失败，已自动回滚 {res['ref_path']}（rc={res['gate_rc']}）")
+                if res.get("gate_output"):
+                    _emit(res["gate_output"])
+            else:
+                _emit(f"✘ 晋升拒绝：{res.get('error') or '未知错误'}")
             return 1
         _emit(f"✔ 已晋升 {ns.lesson_id} → {res['ref_path']}（status=promoted）")
+        if res.get("hint"):
+            _emit(f"  提示：{res['hint']}")
         return 0
     ap.print_help()
     return 2

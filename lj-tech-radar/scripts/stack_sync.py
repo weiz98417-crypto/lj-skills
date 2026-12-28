@@ -135,6 +135,115 @@ def entry_freshness(snap_entry, ttl_days, as_of_str):
     return ("fresh" if age <= ttl_days else "stale"), age
 
 
+def _format_entry_badge(entry):
+    """按 stack-snapshot-1 真实结构提取权威版本/价格/活态标签。"""
+    if not isinstance(entry, dict):
+        return ""
+    bits = []
+    sigs = entry.get("signals") if isinstance(entry.get("signals"), dict) else {}
+    gh = sigs.get("github") if isinstance(sigs.get("github"), dict) else {}
+    py = sigs.get("pypi") if isinstance(sigs.get("pypi"), dict) else {}
+    npm = sigs.get("npm") if isinstance(sigs.get("npm"), dict) else {}
+    prc = sigs.get("pricing") if isinstance(sigs.get("pricing"), dict) else {}
+
+    if gh.get("latest_release"):
+        bits.append(str(gh["latest_release"]))
+    elif py.get("version"):
+        bits.append("pypi " + str(py["version"]))
+    elif npm.get("version"):
+        bits.append("npm " + str(npm["version"]))
+
+    if prc.get("input_usd_per_m") is not None and prc.get("output_usd_per_m") is not None:
+        bits.append(f"${prc['input_usd_per_m']}/${prc['output_usd_per_m']} per M")
+
+    act = str(entry.get("activity") or "").strip()
+    if act and act != "unverified":
+        bits.append(act)
+
+    if not bits:
+        # 兼容极简历史测试夹具
+        legacy = entry.get("latest_version") or entry.get("version") or entry.get("status")
+        if legacy:
+            bits.append(str(legacy))
+    return " · ".join(bits)
+
+
+def summarize_snapshot(path=None, ttl_days=14, max_highlights=5, as_of=None):
+    """权威只读快照摘要函数（供 product_cli / proposal_cli 等全套件复用）。"""
+    sp = path or default_snapshot_path()
+    info = {
+        "path": sp,
+        "exists": False,
+        "stale": True,
+        "age_days": None,
+        "updated_at": "",
+        "fresh_count": 0,
+        "highlights": [],
+    }
+    if not os.path.isfile(sp):
+        return info
+    try:
+        with io.open(sp, encoding="utf-8-sig", errors="replace") as fh:
+            doc = json.load(fh)
+    except Exception:
+        return info
+    if not isinstance(doc, dict):
+        return info
+    info["exists"] = True
+    entries = doc.get("entries") if isinstance(doc.get("entries"), dict) else {}
+    dates = [
+        str(v.get("retrieved_at") or "")[:10]
+        for v in entries.values()
+        if isinstance(v, dict) and v.get("retrieved_at")
+    ]
+    stamp = str(doc.get("updated_at") or "")[:10] or (max(dates) if dates else "")
+    info["updated_at"] = stamp
+    ref_day = _parse_date(as_of) if as_of else datetime.now(timezone.utc).date()
+    if ref_day is None:
+        ref_day = datetime.now(timezone.utc).date()
+    if len(stamp) == 10:
+        dt = _parse_date(stamp)
+        if dt is not None:
+            age = max(0, (ref_day - dt).days)
+            info["age_days"] = age
+            info["stale"] = age > int(ttl_days)
+    fresh_n = 0
+    highlights = []
+    for key in sorted(entries):
+        item = entries[key]
+        if not isinstance(item, dict):
+            continue
+        rdate = str(item.get("retrieved_at") or "")[:10]
+        dt_item = _parse_date(rdate)
+        is_fresh = dt_item is not None and (ref_day - dt_item).days <= int(ttl_days)
+        if is_fresh:
+            fresh_n += 1
+            if len(highlights) < int(max_highlights):
+                badge = _format_entry_badge(item)
+                label = f"`{key}` ({badge}, {rdate})" if badge else f"`{key}` ({rdate})"
+                highlights.append(label)
+    info["fresh_count"] = fresh_n
+    info["highlights"] = highlights
+    return info
+
+
+def render_snapshot_markdown(snap, ttl_days=14):
+    """生成统一格式的「技术栈基线快照」Markdown 区块。"""
+    if snap.get("exists") and not snap.get("stale"):
+        lines = [
+            "## 技术栈基线快照",
+            "",
+            f"- 快照日期：{snap['updated_at']}（距今 {snap['age_days']} 天，新鲜项 {snap['fresh_count']} 条）",
+        ]
+        if snap.get("highlights"):
+            lines.append("- 已核验样本：" + "、".join(snap["highlights"]))
+        return "\n".join(lines) + "\n\n"
+    return (
+        "## 技术栈基线快照\n\n"
+        f"- ⚠ 当前技术栈快照缺失或超过 {ttl_days} 天，定型前请先执行 `python lj-tech-radar/scripts/stack_sync.py refresh`。\n\n"
+    )
+
+
 def _extract_pep691_latest(doc):
     """从 PEP 691 JSON Simple API 响应中提取最新版本号（排除明显 yanked 文件）。"""
     versions = doc.get("versions")
@@ -437,6 +546,29 @@ def _selfcheck():
     ok("LJ_STACK_SNAPSHOT overrides default snapshot path",
        default_snapshot_path({"LJ_STACK_SNAPSHOT": "/tmp/custom-stack.json"})
        == "/tmp/custom-stack.json")
+    import tempfile, shutil
+    _tmp = tempfile.mkdtemp(prefix="lj_ss_sum_")
+    try:
+        _fp = os.path.join(_tmp, "snap.json")
+        _atomic_write(_fp, json.dumps({
+            "schema": "stack-snapshot-1",
+            "updated_at": "2026-12-27T10:00:00Z",
+            "entries": {
+                "dify": {"activity": "active", "retrieved_at": "2026-12-27T10:00:00Z",
+                         "signals": {"github": {"latest_release": "v1.21.1"}}},
+                "deepseek-api": {"activity": "unverified", "retrieved_at": "2026-12-27T10:00:00Z",
+                                 "signals": {"pricing": {"input_usd_per_m": 0.28, "output_usd_per_m": 0.42}}},
+            },
+        }, ensure_ascii=False))
+        _sum = summarize_snapshot(_fp, ttl_days=14, as_of="2026-12-28")
+        ok("summarize_snapshot extracts nested release, pricing and activity",
+           (not _sum["stale"]) and _sum["fresh_count"] == 2
+           and any("v1.21.1" in h and "active" in h for h in _sum["highlights"])
+           and any("$0.28/$0.42 per M" in h for h in _sum["highlights"]))
+        _stale = summarize_snapshot(_fp, ttl_days=14, as_of="2027-02-01")
+        ok("summarize_snapshot flags snapshot past TTL as stale", _stale["stale"] is True)
+    finally:
+        shutil.rmtree(_tmp, ignore_errors=True)
 
     misses = [n for n, passed in checks if not passed]
     _emit("[stack-sync-selfcheck] checks=%d misses=%d" % (len(checks), len(misses)))

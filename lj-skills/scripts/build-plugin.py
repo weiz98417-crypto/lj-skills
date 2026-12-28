@@ -38,7 +38,7 @@ EXCLUDE_DIRS = {"__pycache__", ".claude-plugin", ".git", ".DS_Store"}
 EXCLUDE_NAMES = {"PLAN-v2-upgrade.md", ".DS_Store"}
 EXCLUDE_SUFFIX = (".bak", ".tmp", ".pyc")
 PLUGIN_NAME = "lj-skills"
-VERSION_FALLBACK = "2.14.4"
+VERSION_FALLBACK = "2.14.5"
 
 HOOKS = {
     "qoder": {
@@ -95,11 +95,17 @@ def detect_platform(pref):
     return "win" if os.name == "nt" else "posix"
 
 
-def gate_command(runtime, platform, root_var):
+def gate_command(runtime, platform, root_var, mode):
     script = "${%s}/bin/lj-gate.%s" % (root_var, "cmd" if platform == "win" else "sh")
+    if runtime == "claude":
+        # Claude Code hooks 契约要求单字符串 command（不认独立 args 数组）
+        if platform == "win":
+            return {"type": "command", "command": 'cmd.exe /d /c "%s" %s' % (script, mode)}
+        return {"type": "command", "command": 'bash "%s" %s' % (script, mode)}
+    # Qoder hooks 契约使用 command + args 拆分格式
     if platform == "win":
-        return {"type": "command", "command": "cmd.exe", "args": ["/d", "/c", script]}
-    return {"type": "command", "command": "bash", "args": [script]}
+        return {"type": "command", "command": "cmd.exe", "args": ["/d", "/c", script, mode]}
+    return {"type": "command", "command": "bash", "args": [script, mode]}
 
 
 def hooks_json(runtime, platform):
@@ -107,15 +113,12 @@ def hooks_json(runtime, platform):
     # 否则 phase-2 的雷达阈值永远计不到。不把 Bash 挂进来是故意的——
     # 那会让每条 shell 命令都起五个子进程；anysearch CLI 这条路径的计数由技能自己写回 state。
     cfg = HOOKS[runtime]
-    pre = dict(gate_command(runtime, platform, cfg["root_var"]))
-    post = dict(gate_command(runtime, platform, cfg["root_var"]))
-    sess = dict(gate_command(runtime, platform, cfg["root_var"]))
-    pre.update(name="lj-gate-state-write", timeout=10,
-               args=pre["args"] + ["prewrite"])
-    post.update(name="lj-gate-search-count", timeout=10,
-                args=post["args"] + ["count"])
-    sess.update(name="lj-gate-session-check", timeout=5,
-                args=sess["args"] + ["session-check"])
+    pre = dict(gate_command(runtime, platform, cfg["root_var"], "prewrite"))
+    post = dict(gate_command(runtime, platform, cfg["root_var"], "count"))
+    sess = dict(gate_command(runtime, platform, cfg["root_var"], "session-check"))
+    pre.update(name="lj-gate-state-write", timeout=10)
+    post.update(name="lj-gate-search-count", timeout=10)
+    sess.update(name="lj-gate-session-check", timeout=5)
     return {
         "description": "lj-skills 机械门禁：写 state/账本/编号文档前做结构校验（不合法直接拦下并点名缺什么）+ 检索计数 + 会话启动只读提醒",
         "hooks": {
@@ -124,6 +127,42 @@ def hooks_json(runtime, platform):
             "PostToolUse": [{"matcher": "WebSearch|WebFetch|Skill", "hooks": [post]}],
         },
     }
+
+
+def verify_hooks_schema(pkg, runtime):
+    """按宿主契约校验打包产物 hooks/hooks.json，防止格式错配静默失效。"""
+    hp = os.path.join(pkg, "hooks", "hooks.json")
+    errs = []
+    if not os.path.isfile(hp):
+        return ["hooks/hooks.json 缺失 [%s]" % runtime]
+    try:
+        doc = json.loads(io.open(hp, encoding="utf-8-sig").read())
+    except Exception as exc:
+        return ["hooks/hooks.json 解析失败 [%s]: %s" % (runtime, exc)]
+    hooks = doc.get("hooks") if isinstance(doc, dict) else None
+    if not isinstance(hooks, dict):
+        return ["hooks/hooks.json 缺少 hooks 对象 [%s]" % runtime]
+    for ev in ("SessionStart", "PreToolUse", "PostToolUse"):
+        groups = hooks.get(ev)
+        if not isinstance(groups, list) or not groups:
+            errs.append("hooks.%s 缺失或为空 [%s]" % (ev, runtime))
+            continue
+        for gi, grp in enumerate(groups):
+            items = grp.get("hooks") if isinstance(grp, dict) else None
+            if not isinstance(items, list) or not items:
+                errs.append("hooks.%s[%d].hooks 为空 [%s]" % (ev, gi, runtime))
+                continue
+            for hi, item in enumerate(items):
+                if not isinstance(item, dict) or not isinstance(item.get("command"), str) or not item["command"].strip():
+                    errs.append("hooks.%s[%d].hooks[%d] command 非法 [%s]" % (ev, gi, hi, runtime))
+                    continue
+                if runtime == "claude" and "args" in item:
+                    errs.append("hooks.%s[%d].hooks[%d] Claude 格式不允许包含 args 数组 [%s]" % (ev, gi, hi, runtime))
+                if runtime == "qoder":
+                    args_v = item.get("args")
+                    if not isinstance(args_v, list) or not args_v:
+                        errs.append("hooks.%s[%d].hooks[%d] Qoder 格式缺少非空 args 数组 [%s]" % (ev, gi, hi, runtime))
+    return errs
 
 
 def launcher_scripts():
@@ -369,6 +408,11 @@ def verify(args):
             for r in extra[:8]:
                 print("! 包里有而源里没有 %s [%s]" % (r, runtime))
             bad += len(extra)
+
+        hook_errs = verify_hooks_schema(pkg, runtime)
+        for he in hook_errs:
+            print("✘ %s" % he)
+        bad += len(hook_errs)
 
         tag = "✔" if bad == 0 else "✘"
         print("%s %s/%s：包内自核 %d 个文件，与源目录逐哈希比对 %d 个（不一致 %d，未打包 %d，多出 %d）"
