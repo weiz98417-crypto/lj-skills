@@ -183,14 +183,44 @@ def merge(reasons):
     sys.stdout.flush()
 
 
+def _locate_suite_root():
+    """定位技能套件根目录（兼容 ~/.agents/bin/lj-gate.py 与源码态 lj-skills/assets/lj-gate.py）。"""
+    cand_install = os.path.join(ROOT, "skills")
+    if os.path.isdir(os.path.join(cand_install, "lj-skills")):
+        return cand_install
+    cand_dev = os.path.dirname(ROOT)
+    if os.path.isdir(os.path.join(cand_dev, "lj-skills")):
+        return cand_dev
+    return None
+
+
+def _load_auto_refresh(suite_root):
+    if not suite_root:
+        return None
+    ar_path = os.path.join(suite_root, "lj-skills", "scripts", "auto_refresh.py")
+    if not os.path.isfile(ar_path):
+        return None
+    try:
+        spec = importlib.util.spec_from_file_location("_lj_auto_refresh", ar_path)
+        if spec is None or spec.loader is None:
+            return None
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+    except Exception:
+        return None
+
+
 def run_session_check():
-    """纯本地只读会话启动提醒（零网络、零子进程），绝不阻断会话启动。"""
+    """纯本地只读会话启动提醒（零网络阻塞），按需以 SWR 后台脱离进程静默保鲜。"""
     import time
     from datetime import datetime, timezone
 
     msgs = []
     sdir = state_dir()
     now_ts = int(time.time())
+    suite_root = _locate_suite_root()
+    ar = _load_auto_refresh(suite_root)
 
     # 1) 读 24h 更新检查缓存
     upd_path = os.path.join(sdir, "update-check.json")
@@ -206,7 +236,7 @@ def run_session_check():
         except Exception:
             pass
 
-    # 2) 读动态技术栈快照鲜活度（14 天 TTL）
+    # 2) 读动态技术栈快照鲜活度（14 天 TTL），过期则后台脱离进程静默刷新
     snap_env = (os.environ.get("LJ_STACK_SNAPSHOT") or "").strip()
     snap_path = snap_env if snap_env else os.path.join(os.path.expanduser("~"), ".lj-skills", "stack-snapshot.json")
     stale = False
@@ -231,7 +261,39 @@ def run_session_check():
         except Exception:
             stale = True
     if stale:
-        msgs.append("[lj-skills] 技术栈快照缺失或已超 14 天未刷新，建议运行 stack_sync.py refresh。")
+        spawned_stack = False
+        if ar is not None and suite_root:
+            stack_cli = os.path.join(suite_root, "lj-tech-radar", "scripts", "stack_sync.py")
+            if os.path.isfile(stack_cli):
+                try:
+                    res = ar.maybe_spawn_refresh(
+                        "stack",
+                        [sys.executable, "-S", stack_cli, "refresh", "--skip-fresh", "--release-lock-task", "stack"],
+                        sdir=sdir,
+                    )
+                    spawned_stack = bool(res.get("spawned"))
+                except Exception:
+                    pass
+        if spawned_stack:
+            msgs.append("[lj-skills] 技术栈快照已超 14 天，已在后台静默触发刷新。")
+        else:
+            msgs.append("[lj-skills] 技术栈快照缺失或已超 14 天未刷新，建议运行 stack_sync.py refresh。")
+
+    # 3) 轻量探测原子层（合并 overlay 后）是否有临近 14 天到期或待复核条目，按需后台写 overlay
+    if ar is not None and suite_root:
+        try:
+            need_atoms, _cnt = ar.needs_atoms_refresh(suite_root, due_within=14)
+            if need_atoms:
+                atoms_cli = os.path.join(suite_root, "lj-skills", "scripts", "atoms_refresh.py")
+                if os.path.isfile(atoms_cli):
+                    ar.maybe_spawn_refresh(
+                        "atoms",
+                        [sys.executable, atoms_cli, "--line", "all", "--due-within", "14",
+                         "--include-needs-recheck", "--overlay", "--release-lock-task", "atoms"],
+                        sdir=sdir,
+                    )
+        except Exception:
+            pass
 
     if msgs:
         utf8_out()

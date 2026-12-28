@@ -1,5 +1,21 @@
 # lj-skills 更新日志
 
+## v2.14.9（2026-12-28）
+
+接入 SWR（Stale-While-Revalidate）后台无感自动保鲜与运行态叠加层（`atoms-overlay.json`），让 Skill 在不改写只读安装包、不破坏 `skills-lock.json` 哈希锁、不阻塞对话启动的前提下自动保鲜动态技术栈与原子层状态。
+
+### 改动
+
+- **共享 SWR 调度与叠加层模块（`lj-skills/scripts/auto_refresh.py`）**：
+  - 提供 `O_EXCL` 原子文件锁、陈旧锁接管、24 小时冷却防抖、脱离进程非阻塞拉起与 `LJ_NO_AUTO_REFRESH=1` 全局开关；
+  - 管理 `~/.lj-skills/atoms-overlay.json` 运行态叠加层（仅允许合并状态与复核日期字段，绝不篡改原引用内容，永不复活 `retired` 静态条目）。
+- **全链路接入无感保鲜**：
+  - `atoms_refresh.py` 新增 `--overlay`（只写叠加层）、`--merge-overlay`（作者发版时回写源码仓并过 `atoms_check.py`）与 `--release-lock-task`；
+  - `atoms_query.py` 默认只读合并 `atoms-overlay.json`（支持 `--no-overlay` / `--no-auto-refresh`），检索后按需异步触发后台保鲜；
+  - `stack_sync.py` 支持 `--release-lock-task` 与 `--no-auto-refresh`，`query` 后在快照超期时异步触发 `refresh --skip-fresh`；
+  - `lj-gate.py` 的 `session-check` 接入零阻塞后台保鲜触发。
+- **体检注册**：`audit.py` 新增 `SWR 自动保鲜自检`（`auto_refresh.py --selfcheck`，下限 `12`），`atoms_refresh` 下限升至 `14`，`atoms_query` 下限升至 `25`。
+
 ## v2.14.8（2026-12-28）
 
 新增零依赖内容级自动探活与安全续期引擎 `lj-skills/scripts/atoms_refresh.py`，完成 `lj-industry-skill` 工信部实践样本 PDF 与 `lj-proposal-skill` 历史政府采购公告的全自动内容核验与年度续期。

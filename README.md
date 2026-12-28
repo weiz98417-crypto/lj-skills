@@ -1,6 +1,6 @@
-# lj-skills (v2.14.8)
+# lj-skills (v2.14.9)
 
-AI 与行业结合、AI 赋能求职的技能套件。支持 OpenRouter / LiteLLM 动态价格底座、`llms.txt` 文档探测、快慢变量分家、内容级自动探活续期（`atoms_refresh.py`）与跨技能共享经验库。
+AI 与行业结合、AI 赋能求职的技能套件。支持 OpenRouter / LiteLLM 动态价格底座、`llms.txt` 文档探测、快慢变量分家、内容级自动探活续期（`atoms_refresh.py`）、SWR 后台无感保鲜（`auto_refresh.py`）与跨技能共享经验库。
 
 ## 套件目录
 

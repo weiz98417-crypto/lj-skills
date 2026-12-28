@@ -44,6 +44,11 @@ if _HERE not in sys.path:
 import lines_registry
 import refcheck as RC
 
+try:
+    import auto_refresh as AR
+except Exception:
+    AR = None
+
 REVIEW_DAYS_OK = (7, 31, 90, 365)
 NO_EFFECT = "该样本未给量化效果"
 UA = (
@@ -543,16 +548,24 @@ def refresh_atom_file(
     cache_ttl_days=7,
     run_gate_check=True,
     fetcher=None,
+    line_name="",
+    overlay_mode=False,
+    overlay_path="",
 ):
-    """刷新单个 JSONL 原子文件。返回汇总 dict。"""
+    """刷新单个 JSONL 原子文件。overlay_mode=True 时绝不改动原 JSONL，仅写入 atoms-overlay.json。"""
     with io.open(atoms_path, encoding="utf-8") as fh:
         orig_text = fh.read()
     rows = [json.loads(ln) for ln in orig_text.splitlines() if ln.strip()]
 
+    ov_doc = None
+    if overlay_mode and AR is not None:
+        ov_doc = AR.load_overlay(overlay_path or None)
+
     selected = []
     for idx, r in enumerate(rows):
+        check_row = AR.merge_atom_with_overlay(line_name, r, ov_doc) if (ov_doc is not None and line_name) else r
         if should_select_atom(
-            r, as_of_str, due_within=due_within,
+            check_row, as_of_str, due_within=due_within,
             include_needs_recheck=include_needs_recheck, all_active=all_active,
         ):
             selected.append((idx, r))
@@ -565,6 +578,7 @@ def refresh_atom_file(
             "verified": 0,
             "failed": 0,
             "changed": 0,
+            "overlay_mode": overlay_mode,
             "rolled_back": False,
             "gate_rc": 0,
             "samples_failed": [],
@@ -624,6 +638,7 @@ def refresh_atom_file(
     changed = 0
     transports = collections.Counter()
     samples_failed = []
+    overlay_updates = {}
 
     for idx, r in selected:
         url = r["source_url"]
@@ -637,12 +652,30 @@ def refresh_atom_file(
             failed += 1
             if len(samples_failed) < 20:
                 samples_failed.append({"id": r.get("id"), "url": url, "reason": detail})
-        if _apply_refresh_result(r, ok, trans, detail, as_of_str, policy=review_policy):
+        work_row = dict(r) if overlay_mode else r
+        if _apply_refresh_result(work_row, ok, trans, detail, as_of_str, policy=review_policy):
             changed += 1
+            if overlay_mode:
+                overlay_updates[str(r.get("id") or "")] = {
+                    "status": work_row.get("status"),
+                    "accessed_on": work_row.get("accessed_on"),
+                    "review_days": work_row.get("review_days"),
+                    "review_due": work_row.get("review_due"),
+                    "note": work_row.get("note", ""),
+                    "overlay_transport": trans,
+                    "checked_at": as_of_str,
+                }
 
     rolled_back = False
     gate_rc = 0
-    if not dry_run and changed > 0:
+    if not dry_run and overlay_mode:
+        if AR is not None and overlay_updates and line_name:
+            ov_doc = AR.load_overlay(overlay_path or None)
+            ov_lines = ov_doc.setdefault("lines", {})
+            line_map = ov_lines.setdefault(line_name, {})
+            line_map.update(overlay_updates)
+            AR.save_overlay(ov_doc, path=overlay_path or None)
+    elif not dry_run and changed > 0:
         new_text = "\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n"
         _atomic_write_text(atoms_path, new_text)
         if run_gate_check:
@@ -667,11 +700,52 @@ def refresh_atom_file(
         "verified": verified,
         "failed": failed,
         "changed": changed,
+        "overlay_mode": overlay_mode,
         "transports": dict(transports),
         "rolled_back": rolled_back,
         "gate_rc": gate_rc,
         "samples_failed": samples_failed,
     }
+
+
+def merge_overlay_into_file(atoms_path, skill_dir, line_name, overlay_path="", run_gate_check=True):
+    """作者发版工具：把运行态 atoms-overlay.json 安全合回源码仓 JSONL 并过 atoms_check.py。"""
+    if AR is None:
+        return {"ok": False, "error": "缺少 auto_refresh.py"}
+    ov_doc = AR.load_overlay(overlay_path or None)
+    line_map = (ov_doc.get("lines") or {}).get(line_name) or {}
+    if not line_map:
+        return {"ok": True, "merged": 0, "rolled_back": False, "gate_rc": 0}
+    with io.open(atoms_path, encoding="utf-8") as fh:
+        orig_text = fh.read()
+    rows = [json.loads(ln) for ln in orig_text.splitlines() if ln.strip()]
+    merged = 0
+    for i, r in enumerate(rows):
+        after = AR.merge_atom_with_overlay(line_name, r, ov_doc)
+        if after.get("overlay_applied"):
+            after.pop("overlay_applied", None)
+            after.pop("overlay_transport", None)
+            after.pop("checked_at", None)
+            if after != r:
+                rows[i] = after
+                merged += 1
+    if merged == 0:
+        return {"ok": True, "merged": 0, "rolled_back": False, "gate_rc": 0}
+    new_text = "\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n"
+    _atomic_write_text(atoms_path, new_text)
+    gate_rc = 0
+    rolled_back = False
+    if run_gate_check:
+        chk_script = os.path.join(_HERE, "atoms_check.py")
+        proc = subprocess.run(
+            [sys.executable, chk_script, "--skill-dir", skill_dir],
+            cwd=SUITE_ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        )
+        gate_rc = proc.returncode
+        if gate_rc != 0:
+            _atomic_write_text(atoms_path, orig_text)
+            rolled_back = True
+    return {"ok": not rolled_back, "merged": merged, "rolled_back": rolled_back, "gate_rc": gate_rc}
 
 
 def _selfcheck():
@@ -781,6 +855,30 @@ def _selfcheck():
         ok("gate failure automatically rolls back atoms file",
            res_rb["rolled_back"] is True and res_rb["gate_rc"] != 0
            and io.open(fp, encoding="utf-8").read() == orig)
+
+        # 14. --overlay 模式绝不改动静态 JSONL，结果只写入 overlay.json
+        ov_fp = os.path.join(tmp, "atoms-overlay.json")
+        res_ov = refresh_atom_file(
+            fp, tmp, "2026-12-28", due_within=14, include_needs_recheck=True,
+            review_policy="auto", run_gate_check=False, fetcher=fake_fetch,
+            line_name="proposal", overlay_mode=True, overlay_path=ov_fp,
+        )
+        ov_after = AR.load_overlay(ov_fp) if AR is not None else {}
+        ok("overlay mode leaves static jsonl untouched and writes overlay",
+           AR is not None and res_ov["changed"] == 2
+           and io.open(fp, encoding="utf-8").read() == orig
+           and (ov_after.get("lines") or {}).get("proposal", {}).get("jl-b01", {}).get("status") == "active")
+
+        # 15. --merge-overlay 将叠加层安全合回 JSONL（不带临时 overlay_transport/checked_at 字段）
+        m_res = merge_overlay_into_file(fp, tmp, "proposal", overlay_path=ov_fp, run_gate_check=False)
+        merged_rows = [json.loads(l) for l in io.open(fp, encoding="utf-8") if l.strip()]
+        ok("merge_overlay applies verified updates and strips runtime metadata",
+           m_res["ok"] is True and m_res["merged"] == 2
+           and merged_rows[0]["status"] == "active"
+           and merged_rows[0]["review_due"] == "2027-12-28"
+           and "overlay_transport" not in merged_rows[0]
+           and merged_rows[1]["status"] == "needs_recheck"
+           and merged_rows[2]["status"] == "retired")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -810,6 +908,10 @@ def main(argv=None):
     ap.add_argument("--timeout", type=int, default=18)
     ap.add_argument("--cache", default=_default_cache_path())
     ap.add_argument("--cache-ttl-days", type=int, default=7)
+    ap.add_argument("--overlay", action="store_true", help="仅写入运行态 atoms-overlay.json，不改动静态 JSONL")
+    ap.add_argument("--overlay-path", default="", help="自定义 overlay 文件路径")
+    ap.add_argument("--merge-overlay", action="store_true", help="将 atoms-overlay.json 合并回源码仓 JSONL")
+    ap.add_argument("--release-lock-task", default="", help="后台运行结束时释放 auto_refresh 锁")
     ap.add_argument("--report", default="")
     ap.add_argument("--json", action="store_true")
     ns = ap.parse_args(args_in)
@@ -820,63 +922,104 @@ def main(argv=None):
 
     reg = lines_registry.load_lines(_HERE)["lines"]
     target_lines = ["industry", "proposal", "efficiency"] if ns.line == "all" else [ns.line]
-    summaries = []
-    any_rollback = False
-    for ln in target_lines:
-        entry = reg.get(ln) or {}
-        sk_dir = os.path.join(SUITE_ROOT, entry.get("skill_dir", ""))
-        for rel in entry.get("atoms_rel") or []:
-            ap_file = os.path.join(sk_dir, rel.replace("/", os.sep))
-            if not os.path.isfile(ap_file):
-                continue
-            s = refresh_atom_file(
-                ap_file,
-                entry["skill_dir"],
-                ns.as_of,
-                due_within=ns.due_within,
-                include_needs_recheck=ns.include_needs_recheck,
-                all_active=ns.all_active,
-                review_policy=ns.review_days,
-                dry_run=ns.dry_run,
-                allow_http_fallback=not ns.no_http_fallback,
-                workers=ns.workers,
-                per_host=ns.per_host,
-                timeout=ns.timeout,
-                cache_path=ns.cache,
-                cache_ttl_days=ns.cache_ttl_days,
-                run_gate_check=not ns.dry_run,
-            )
-            s["line"] = ln
-            summaries.append(s)
-            if s.get("rolled_back"):
-                any_rollback = True
+    rc_exit = 0
+    try:
+        if ns.merge_overlay:
+            merge_results = []
+            for ln in target_lines:
+                entry = reg.get(ln) or {}
+                sk_dir = os.path.join(SUITE_ROOT, entry.get("skill_dir", ""))
+                for rel in entry.get("atoms_rel") or []:
+                    ap_file = os.path.join(sk_dir, rel.replace("/", os.sep))
+                    if not os.path.isfile(ap_file):
+                        continue
+                    mr = merge_overlay_into_file(
+                        ap_file, entry["skill_dir"], ln,
+                        overlay_path=ns.overlay_path, run_gate_check=not ns.dry_run,
+                    )
+                    mr["line"] = ln
+                    mr["file"] = ap_file
+                    merge_results.append(mr)
+                    if not mr.get("ok"):
+                        rc_exit = 1
+            if ns.json:
+                _emit(json.dumps({"merged": merge_results}, ensure_ascii=False, indent=2))
+            else:
+                for mr in merge_results:
+                    _emit(f"MERGE line={mr['line']} merged={mr.get('merged', 0)} rolled_back={mr.get('rolled_back')} gate_rc={mr.get('gate_rc')}")
+            return rc_exit
 
-    if ns.report:
-        lines_out = [f"原子自动探活与续期报告（as_of={ns.as_of}, policy={ns.review_days}, dry_run={ns.dry_run}）", ""]
-        for s in summaries:
-            lines_out.append(
-                f"[{s['line']}] {os.path.basename(s['file'])}: selected={s['selected']} "
-                f"verified={s['verified']} failed={s['failed']} changed={s['changed']} "
-                f"transports={s.get('transports', {})} rolled_back={s['rolled_back']}"
-            )
-            for sf in s.get("samples_failed") or []:
-                lines_out.append(f"  - {sf['id']} | {sf['reason']} | {sf['url']}")
-        _atomic_write_text(ns.report, "\n".join(lines_out) + "\n")
+        summaries = []
+        any_rollback = False
+        for ln in target_lines:
+            entry = reg.get(ln) or {}
+            sk_dir = os.path.join(SUITE_ROOT, entry.get("skill_dir", ""))
+            for rel in entry.get("atoms_rel") or []:
+                ap_file = os.path.join(sk_dir, rel.replace("/", os.sep))
+                if not os.path.isfile(ap_file):
+                    continue
+                s = refresh_atom_file(
+                    ap_file,
+                    entry["skill_dir"],
+                    ns.as_of,
+                    due_within=ns.due_within,
+                    include_needs_recheck=ns.include_needs_recheck,
+                    all_active=ns.all_active,
+                    review_policy=ns.review_days,
+                    dry_run=ns.dry_run,
+                    allow_http_fallback=not ns.no_http_fallback,
+                    workers=ns.workers,
+                    per_host=ns.per_host,
+                    timeout=ns.timeout,
+                    cache_path=ns.cache,
+                    cache_ttl_days=ns.cache_ttl_days,
+                    run_gate_check=not ns.dry_run,
+                    line_name=ln,
+                    overlay_mode=ns.overlay,
+                    overlay_path=ns.overlay_path,
+                )
+                s["line"] = ln
+                summaries.append(s)
+                if s.get("rolled_back"):
+                    any_rollback = True
 
-    if ns.json:
-        _emit(json.dumps({"as_of": ns.as_of, "dry_run": ns.dry_run, "results": summaries}, ensure_ascii=False, indent=2))
-    else:
-        for s in summaries:
-            _emit(
-                f"REFRESH line={s['line']} file={os.path.basename(s['file'])} "
-                f"selected={s['selected']} urls={s.get('unique_urls', 0)} "
-                f"verified={s['verified']} failed={s['failed']} changed={s['changed']} "
-                f"transports={json.dumps(s.get('transports', {}), ensure_ascii=False)} "
-                f"rolled_back={s['rolled_back']} gate_rc={s['gate_rc']}"
-            )
-            for sf in s.get("samples_failed") or []:
-                _emit(f"  ⚠ {sf['id']}: {sf['reason']} ({sf['url']})")
-    return 1 if any_rollback else 0
+        if ns.report:
+            lines_out = [f"原子自动探活与续期报告（as_of={ns.as_of}, policy={ns.review_days}, dry_run={ns.dry_run}, overlay={ns.overlay}）", ""]
+            for s in summaries:
+                lines_out.append(
+                    f"[{s['line']}] {os.path.basename(s['file'])}: selected={s['selected']} "
+                    f"verified={s['verified']} failed={s['failed']} changed={s['changed']} "
+                    f"transports={s.get('transports', {})} rolled_back={s['rolled_back']}"
+                )
+                for sf in s.get("samples_failed") or []:
+                    lines_out.append(f"  - {sf['id']} | {sf['reason']} | {sf['url']}")
+            _atomic_write_text(ns.report, "\n".join(lines_out) + "\n")
+
+        if ns.json:
+            _emit(json.dumps({"as_of": ns.as_of, "dry_run": ns.dry_run, "overlay": ns.overlay, "results": summaries}, ensure_ascii=False, indent=2))
+        else:
+            for s in summaries:
+                _emit(
+                    f"REFRESH line={s['line']} file={os.path.basename(s['file'])} "
+                    f"selected={s['selected']} urls={s.get('unique_urls', 0)} "
+                    f"verified={s['verified']} failed={s['failed']} changed={s['changed']} "
+                    f"overlay={s.get('overlay_mode', False)} "
+                    f"transports={json.dumps(s.get('transports', {}), ensure_ascii=False)} "
+                    f"rolled_back={s['rolled_back']} gate_rc={s['gate_rc']}"
+                )
+                for sf in s.get("samples_failed") or []:
+                    _emit(f"  ⚠ {sf['id']}: {sf['reason']} ({sf['url']})")
+        rc_exit = 1 if any_rollback else 0
+        return rc_exit
+    except Exception:
+        rc_exit = 1
+        raise
+    finally:
+        if ns.release_lock_task and AR is not None:
+            try:
+                AR.release_lock(ns.release_lock_task, rc=rc_exit)
+            except Exception:
+                pass
 
 
 if __name__ == "__main__":

@@ -38,6 +38,11 @@ except Exception as exc:
     sys.stderr.write("[atoms_query] failed to load lines_registry: %s\n" % exc)
     raise
 
+try:
+    import auto_refresh as AR
+except Exception:
+    AR = None
+
 COMPACT_FIELDS_ATOMS2 = (
     "id", "type", "industry", "region", "title", "effect_kind",
     "effect_quote", "caliber", "benchmark_use", "source_url", "status", "review_due",
@@ -91,9 +96,15 @@ def _line_files(line_name, include_extra=True):
     return entry, files
 
 
-def load_atoms(line_name):
-    """读取指定线的全部原子记录。返回 list[dict]。"""
+def load_atoms(line_name, use_overlay=True, overlay_path=None):
+    """读取指定线的全部原子记录（默认只读合并 ~/.lj-skills/atoms-overlay.json 运行态叠加层）。返回 list[dict]。"""
     _entry, files = _line_files(line_name)
+    ov_doc = None
+    if use_overlay and AR is not None and line_name != "career":
+        try:
+            ov_doc = AR.load_overlay(overlay_path)
+        except Exception:
+            ov_doc = None
     rows = []
     for fp in files:
         with io.open(fp, encoding="utf-8", errors="replace") as fh:
@@ -104,6 +115,8 @@ def load_atoms(line_name):
                 try:
                     obj = json.loads(s)
                     if isinstance(obj, dict):
+                        if ov_doc is not None:
+                            obj = AR.merge_atom_with_overlay(line_name, obj, ov_doc)
                         rows.append(obj)
                 except Exception:
                     continue
@@ -153,8 +166,9 @@ def _project_compact(row, line_name, as_of):
 
 def query_atoms(line_name, q="", industry="", region="", atom_type="", kind="",
                 track="", effect="", benchmark_only=False, active_only=False,
-                include_retired=False, as_of="", limit=8):
-    rows = load_atoms(line_name)
+                include_retired=False, use_overlay=True, overlay_path=None,
+                as_of="", limit=8):
+    rows = load_atoms(line_name, use_overlay=use_overlay, overlay_path=overlay_path)
     terms = [t.strip().lower() for t in re.split(r"[\s,，]+", q or "") if t.strip()]
     ind_f = (industry or "").strip().lower()
     reg_f = (region or "").strip().lower()
@@ -298,10 +312,11 @@ def _quantiles_block(sorted_vals, caveat):
     }
 
 
-def compute_stats(line_name, as_of, q="", industry="", region=""):
-    rows = load_atoms(line_name)
+def compute_stats(line_name, as_of, q="", industry="", region="", use_overlay=True, overlay_path=None):
+    rows = load_atoms(line_name, use_overlay=use_overlay, overlay_path=overlay_path)
     if q or industry or region:
         _total, rows = query_atoms(line_name, q=q, industry=industry, region=region,
+                                   use_overlay=use_overlay, overlay_path=overlay_path,
                                    as_of=as_of, limit=max(1, len(rows)))
     out = {
         "line": line_name,
@@ -397,12 +412,39 @@ def _selfcheck():
     ok("retired past review_due stays retired",
        freshness_of({"status": "retired", "review_due": "2026-10-14"}, "2026-12-26") == "retired")
     # Efficiency fast/slow separation: retired fast-moving price atoms hidden by default, 0 overdue
-    eff_st = compute_stats("efficiency", "2026-12-28")
-    _eff_tot, eff_picked = query_atoms("efficiency", as_of="2026-12-28", limit=50)
+    eff_st = compute_stats("efficiency", "2026-12-28", use_overlay=False)
+    _eff_tot, eff_picked = query_atoms("efficiency", as_of="2026-12-28", limit=50, use_overlay=False)
     ok("efficiency retired >= 180 and overdue == 0 and default excludes retired",
        (eff_st["freshness"].get("retired") or 0) >= 180
        and (eff_st["freshness"].get("overdue") or 0) == 0
        and all(freshness_of(r, "2026-12-28") != "retired" for r in eff_picked))
+    # Overlay merge sanity: virtual overlay recovers a needs_recheck row without touching static JSONL
+    if AR is not None:
+        import shutil, tempfile
+        _otmp = tempfile.mkdtemp(prefix="lj_aq_ov_")
+        try:
+            _prop_rows = load_atoms("proposal", use_overlay=False)
+            _target = next((r for r in _prop_rows if r.get("status") == "needs_recheck"), None)
+            _ret_target = next((r for r in load_atoms("efficiency", use_overlay=False) if r.get("status") == "retired"), None)
+            if _target and _ret_target:
+                _ov_fp = os.path.join(_otmp, "ov.json")
+                AR.save_overlay({
+                    "schema": AR.OVERLAY_SCHEMA,
+                    "lines": {
+                        "proposal": {_target["id"]: {"status": "active", "accessed_on": "2026-12-28",
+                                                     "review_days": 365, "review_due": "2027-12-28", "checked_at": "2026-12-28"}},
+                        "efficiency": {_ret_target["id"]: {"status": "active", "accessed_on": "2026-12-28",
+                                                           "review_days": 365, "review_due": "2027-12-28", "checked_at": "2026-12-28"}},
+                    },
+                }, path=_ov_fp)
+                _mp = {r["id"]: r for r in load_atoms("proposal", use_overlay=True, overlay_path=_ov_fp)}
+                _me = {r["id"]: r for r in load_atoms("efficiency", use_overlay=True, overlay_path=_ov_fp)}
+                ok("overlay merges active status and preserves retired immutability",
+                   _mp[_target["id"]]["status"] == "active" and _me[_ret_target["id"]]["status"] == "retired")
+            else:
+                ok("overlay merges active status and preserves retired immutability", True)
+        finally:
+            shutil.rmtree(_otmp, ignore_errors=True)
     # Budget quantiles sanity on proposal (deduped by project code, budget vs award split)
     prop_st = compute_stats("proposal", as_of)
     bq = prop_st.get("budget_wan_quantiles") or {}
@@ -441,6 +483,8 @@ def main(argv=None):
     def add_common(p):
         p.add_argument("--line", required=True, help="proposal|industry|efficiency|career|all")
         p.add_argument("--as-of", default=time.strftime("%Y-%m-%d"))
+        p.add_argument("--no-overlay", action="store_true", help="忽略运行态 atoms-overlay.json")
+        p.add_argument("--no-auto-refresh", action="store_true", help="不触发后台 SWR 刷新")
 
     p_cat = sub.add_parser("catalog")
     add_common(p_cat)
@@ -479,18 +523,37 @@ def main(argv=None):
         ap.print_help()
         return 2
 
+    def _maybe_swr_atoms():
+        if ns.no_auto_refresh or ns.no_overlay or AR is None:
+            return
+        try:
+            need, _cnt = AR.needs_atoms_refresh(SUITE, as_of=ns.as_of, due_within=14)
+            if need:
+                ref_cli = os.path.join(_HERE, "atoms_refresh.py")
+                if os.path.isfile(ref_cli):
+                    AR.maybe_spawn_refresh(
+                        "atoms",
+                        [sys.executable, ref_cli, "--line", "all", "--due-within", "14",
+                         "--include-needs-recheck", "--overlay", "--release-lock-task", "atoms"],
+                    )
+        except Exception:
+            pass
+
     lines = ["proposal", "industry", "efficiency", "career"] if ns.line == "all" else [ns.line]
+    use_ov = not ns.no_overlay
     try:
         if ns.cmd == "catalog":
             for ln in lines:
                 _tot, picked = query_atoms(
                     ln, active_only=ns.active_only,
                     include_retired=ns.include_retired,
+                    use_overlay=use_ov,
                     as_of=ns.as_of, limit=ns.limit,
                 )
                 _emit(f"# catalog line={ln} shown={len(picked)}/{_tot} as_of={ns.as_of}")
                 for r in picked:
                     _emit(_format_catalog_line(r, ln, ns.as_of))
+            _maybe_swr_atoms()
             return 0
 
         if ns.cmd == "search":
@@ -502,6 +565,7 @@ def main(argv=None):
                     effect=ns.effect, benchmark_only=ns.benchmark_only,
                     active_only=ns.active_only,
                     include_retired=ns.include_retired,
+                    use_overlay=use_ov,
                     as_of=ns.as_of, limit=ns.limit,
                 )
                 proj = (picked if ns.format == "full"
@@ -515,6 +579,7 @@ def main(argv=None):
                     _emit(f"# search line={res['line']} matched={res['matched']} returned={res['returned']} as_of={ns.as_of}")
                     for item in res["items"]:
                         _emit(json.dumps(item, ensure_ascii=False))
+            _maybe_swr_atoms()
             return 0
 
         if ns.cmd == "get":
@@ -522,7 +587,7 @@ def main(argv=None):
             want_set = set(want)
             found = []
             for ln in lines:
-                for r in load_atoms(ln):
+                for r in load_atoms(ln, use_overlay=use_ov):
                     if str(r.get("id") or "") in want_set:
                         found.append(r if ns.full else _project_compact(r, ln, ns.as_of))
             found_ids = {str(x.get("id") or "") for x in found}
@@ -531,8 +596,9 @@ def main(argv=None):
             return 1 if missing else 0
 
         if ns.cmd == "stats":
-            out = [compute_stats(ln, ns.as_of, q=ns.q, industry=ns.industry, region=ns.region) for ln in lines]
+            out = [compute_stats(ln, ns.as_of, q=ns.q, industry=ns.industry, region=ns.region, use_overlay=use_ov) for ln in lines]
             _emit(json.dumps(out[0] if len(out) == 1 else {"stats": out}, ensure_ascii=False, indent=2))
+            _maybe_swr_atoms()
             return 0
     except ValueError as exc:
         _emit(f"[atoms_query] ERROR: {exc}")

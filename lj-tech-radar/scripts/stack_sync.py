@@ -747,6 +747,7 @@ def main(argv=None):
     p_q.add_argument("--slot", default="all")
     p_q.add_argument("--ecosystem", default="")
     p_q.add_argument("--as-of", default=time.strftime("%Y-%m-%d"))
+    p_q.add_argument("--no-auto-refresh", action="store_true")
     p_q.add_argument("--json", action="store_true")
 
     p_ref = sub.add_parser("refresh")
@@ -754,6 +755,7 @@ def main(argv=None):
     p_ref.add_argument("--no-china-mirror", action="store_true")
     p_ref.add_argument("--workers", type=int, default=8, help="并发线程数（默认 8，上限 16）")
     p_ref.add_argument("--skip-fresh", action="store_true", help="跳过快照内未过期的 fresh 条目")
+    p_ref.add_argument("--release-lock-task", default="", help="后台刷新结束时释放 auto_refresh 锁")
     p_ref.add_argument("--as-of", default=time.strftime("%Y-%m-%d"))
 
     p_rec = sub.add_parser("record")
@@ -811,9 +813,29 @@ def main(argv=None):
                 "snapshot": se,
             }
             out_rows.append(row)
+        def _maybe_swr_stack():
+            if getattr(ns, "no_auto_refresh", False):
+                return
+            try:
+                ar_dir = os.path.join(os.path.dirname(SKILL_DIR), "lj-skills", "scripts")
+                if os.path.isfile(os.path.join(ar_dir, "auto_refresh.py")):
+                    if ar_dir not in sys.path:
+                        sys.path.insert(0, ar_dir)
+                    import auto_refresh as AR
+                    need, _info = AR.needs_stack_refresh(ttl_days=ttl, as_of=ns.as_of)
+                    if need:
+                        AR.maybe_spawn_refresh(
+                            "stack",
+                            [sys.executable, "-S", os.path.abspath(__file__), "refresh",
+                             "--skip-fresh", "--release-lock-task", "stack"],
+                        )
+            except Exception:
+                pass
+
         if ns.json:
             _emit(json.dumps({"as_of": ns.as_of, "count": len(out_rows), "items": out_rows},
                              ensure_ascii=False, indent=2))
+            _maybe_swr_stack()
             return 0
         for r in out_rows:
             act = (r["snapshot"] or {}).get("activity") or "未核验"
@@ -821,6 +843,7 @@ def main(argv=None):
             _emit(f"  适用：{r['fit']}")
             if r["freshness"] != "fresh" and r.get("verify_query"):
                 _emit(f"  待实时核验：`{r['verify_query']}`")
+        _maybe_swr_stack()
         return 0
 
     if ns.cmd == "record":
@@ -845,47 +868,63 @@ def main(argv=None):
         return 0
 
     if ns.cmd == "refresh":
-        items = [it for _, _, it in _all_items(cat, ns.slot)]
-        china_mirror = not ns.no_china_mirror
-        skipped_fresh = 0
-        if ns.skip_fresh:
-            pending = []
-            for it in items:
-                f, _age = entry_freshness(snap["entries"].get(it["id"]), ttl, ns.as_of)
-                if f == "fresh":
-                    skipped_fresh += 1
-                    _emit(f"· {it['id']}: fresh（已跳过）")
-                else:
-                    pending.append(it)
-            items = pending
-        openrouter_cache = None
-        if any(it.get("openrouter_key") for it in items):
-            openrouter_cache = _load_openrouter_cache()
-        pricing_cache = None
-        if any(it.get("pricing_key") for it in items):
-            pricing_cache = _load_pricing_cache()
-        updated, manual, failed = 0, 0, 0
-        if items:
-            max_w = max(1, min(16, int(ns.workers or 8), len(items)))
-            with ThreadPoolExecutor(max_workers=max_w) as pool:
-                futs = [pool.submit(_refresh_one_item, it, china_mirror, pricing_cache, openrouter_cache) for it in items]
-                for fut in futs:
-                    iid, entry, kind, note = fut.result()
-                    if kind == "updated" and entry is not None:
-                        snap["entries"][iid] = entry
-                        updated += 1
-                        _emit(f"✔ {iid}: activity={entry['activity']} ({entry['source_url']})")
-                    elif kind == "manual":
-                        manual += 1
-                        _emit(f"· {iid}: {note}")
+        rc_ref = 0
+        try:
+            items = [it for _, _, it in _all_items(cat, ns.slot)]
+            china_mirror = not ns.no_china_mirror
+            skipped_fresh = 0
+            if ns.skip_fresh:
+                pending = []
+                for it in items:
+                    f, _age = entry_freshness(snap["entries"].get(it["id"]), ttl, ns.as_of)
+                    if f == "fresh":
+                        skipped_fresh += 1
+                        _emit(f"· {it['id']}: fresh（已跳过）")
                     else:
-                        failed += 1
-                        _emit(f"⚠ {iid}: {note}")
-        if updated > 0:
-            snap["updated_at"] = DS.stamp_now()
-            _atomic_write(ns.snapshot, json.dumps(snap, ensure_ascii=False, indent=2) + "\n")
-        _emit(f"REFRESH updated={updated} skipped_fresh={skipped_fresh} manual_verify={manual} failed={failed} snapshot={ns.snapshot}")
-        return 0
+                        pending.append(it)
+                items = pending
+            openrouter_cache = None
+            if any(it.get("openrouter_key") for it in items):
+                openrouter_cache = _load_openrouter_cache()
+            pricing_cache = None
+            if any(it.get("pricing_key") for it in items):
+                pricing_cache = _load_pricing_cache()
+            updated, manual, failed = 0, 0, 0
+            if items:
+                max_w = max(1, min(16, int(ns.workers or 8), len(items)))
+                with ThreadPoolExecutor(max_workers=max_w) as pool:
+                    futs = [pool.submit(_refresh_one_item, it, china_mirror, pricing_cache, openrouter_cache) for it in items]
+                    for fut in futs:
+                        iid, entry, kind, note = fut.result()
+                        if kind == "updated" and entry is not None:
+                            snap["entries"][iid] = entry
+                            updated += 1
+                            _emit(f"✔ {iid}: activity={entry['activity']} ({entry['source_url']})")
+                        elif kind == "manual":
+                            manual += 1
+                            _emit(f"· {iid}: {note}")
+                        else:
+                            failed += 1
+                            _emit(f"⚠ {iid}: {note}")
+            if updated > 0:
+                snap["updated_at"] = DS.stamp_now()
+                _atomic_write(ns.snapshot, json.dumps(snap, ensure_ascii=False, indent=2) + "\n")
+            _emit(f"REFRESH updated={updated} skipped_fresh={skipped_fresh} manual_verify={manual} failed={failed} snapshot={ns.snapshot}")
+        except Exception:
+            rc_ref = 1
+            raise
+        finally:
+            if getattr(ns, "release_lock_task", ""):
+                try:
+                    ar_dir = os.path.join(os.path.dirname(SKILL_DIR), "lj-skills", "scripts")
+                    if os.path.isfile(os.path.join(ar_dir, "auto_refresh.py")):
+                        if ar_dir not in sys.path:
+                            sys.path.insert(0, ar_dir)
+                        import auto_refresh as AR
+                        AR.release_lock(ns.release_lock_task, rc=rc_ref)
+                except Exception:
+                    pass
+        return rc_ref
     return 0
 
 
