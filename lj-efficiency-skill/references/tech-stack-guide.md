@@ -1,7 +1,7 @@
 # AI 提效能力槽位与选型判据（慢变量指南 · 2026+）
 
 > **核心纪律：本文件只存「慢变的架构槽位、选型判据与国内约束」，绝不写死模型版本号、具体订阅价和静态榜单。**
-> 每次推荐具体工具或报价前，先通过共享动态技术栈底座查询最新活态读数：
+> 自动化通道已接入 OpenRouter `/api/v1/models`（含缓存读写价与阶梯/分时覆盖标识，失败自动降级 LiteLLM，覆盖 DeepSeek、百炼 Qwen、火山豆包、智谱 GLM、月之暗面 Kimi、MiniMax）及 `llms.txt` 机读文档探测。每次推荐具体工具或报价前，先通过共享动态技术栈底座查询最新活态读数：
 > ```bash
 > python $SUITE_ROOT/lj-tech-radar/scripts/stack_sync.py query --slot all
 > python $SUITE_ROOT/lj-tech-radar/scripts/stack_sync.py refresh --slot <槽位名>

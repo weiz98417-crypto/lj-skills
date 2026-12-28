@@ -1,5 +1,22 @@
 # lj-skills 更新日志
 
+## v2.14.6（2026-12-28）
+
+完成动态价格底座升级与 `lj-efficiency-skill` 原子层快慢变量彻底分家，终止对静态价格/配额碎片的周度人工复核。
+
+### 改动
+
+- **国产 MaaS 动态价格源与 `llms.txt` 探测（`lj-tech-radar/stack-catalog.json`、`stack_sync.py`）**：
+  - `domestic_maas_models` 槽位补齐 DeepSeek、阿里云百炼 Qwen、火山方舟豆包、智谱 GLM、月之暗面 Kimi、MiniMax（6 家均配 `openrouter_key` 与 `pricing_key` 双结构化源及官方人民币定价页核验入口）；
+  - 接入免鉴权 OpenRouter `/api/v1/models` 实时 JSON API（canonical 变体优先，提取输入/输出/缓存读写价、上下文窗口与阶梯/分时 `overrides` 标识），离线或未命中时自动降级 LiteLLM；
+  - 为 MCP、Claude、n8n、Dify 文档站接入 `llms.txt` 机读入口探测；`status` 新增 `automated_pricing_items` 与 `llms_txt_items` 覆盖统计。
+- **`lj-efficiency-skill` 原子层快慢分离（`atoms-workflow-ai.jsonl`）**：
+  - 202 条快变价格、套餐、配额与自动抽取文档碎片标为 `status=retired`（保留原档、不伪造访问日期，并注明迁至 `stack_sync.py`）；
+  - 28 条跨季度稳定的计费机制规律、架构/许可/并发/治理边界、平台日志留痕约束及 L5 公开采购公示保持 `status=active`（季度 90 天复核，`review_due` 按 `accessed_on + 90 天` 重算）。
+- **检索默认屏蔽退役项与按线分档门禁（`atoms_query.py`、`audit.py`）**：
+  - `atoms_query.py` 默认排除 `retired` 条目（`search`/`catalog` 可显式 `--include-retired`，`get --id` 保留溯源能力）；
+  - `audit.py` 将一刀切 `ATOM_FLOOR = 200` 改为按线分档 `ATOM_FLOORS`（`lj-efficiency-skill` 设 `25`，`lj-industry-skill` / `lj-proposal-skill` 维持 `200`），同步抬高 `stack_sync` 与 `atoms_query` 自检下限至 `22`。
+
 ## v2.14.5（2026-12-28）
 
 基于 `/intended-vs-implemented` 审计结果，从结构层面根治 `v2.14.3`–`v2.14.4` 的六处契约与实现落差。

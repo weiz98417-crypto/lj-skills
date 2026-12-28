@@ -59,8 +59,15 @@ if not os.path.isdir(os.path.join(SUITE, "lj-skills")):
 # 所以它出现在 GROUND/GATE 组而不是这里 —— 拿 atoms_check 跑它会得到「legacy=334、全 0」，
 # 那是一张什么都没查的绿表。
 ATOM_SKILLS = ["lj-efficiency-skill", "lj-industry-skill", "lj-proposal-skill"]
-# 每条线的原子层下限（套件自定的 200+）。当闸用，不当注释：读数从 atoms= 字段来。
+# 按线分档的原子层下限：industry/proposal 为案例与采购公告库，维持 200；
+# efficiency 已于 v2.14.6 做快慢变量分家（202 条快变价格/额度退役迁至 stack_sync.py），
+# 静态层聚焦 28 条跨季度稳定规律与参照，设 25 条防误截断下限。
 ATOM_FLOOR = 200
+ATOM_FLOORS = {
+    "lj-efficiency-skill": 25,
+    "lj-industry-skill": 200,
+    "lj-proposal-skill": 200,
+}
 # 出处回访的读数下限：去重后的 URL 数远低于原子数（多条原子共用一页），
 # 这一档只挡「一条都没打却报绿」，不冒充规模承诺。
 LINK_FLOOR = 20
@@ -311,7 +318,7 @@ def build(args):
     checks.append(Check("refcheck 内核自检", [py, "lj-skills/scripts/refcheck.py", "--selfcheck"],
                         min_coverage=50, note="逐字回指判法 + 三个适配器"))
     checks.append(Check("atoms_query 检索自检", [py, "lj-skills/scripts/atoms_query.py", "--selfcheck"],
-                        min_coverage=20, note="两段式检索压缩比、过期检测与去重分位统计"))
+                        min_coverage=22, note="两段式检索压缩比、过期检测、退役默认屏蔽与去重分位统计"))
     checks.append(Check("handoff 契约自检", [py, "lj-skills/scripts/handoff.py", "--selfcheck"],
                         min_coverage=5, note="跨线交接 schema 与合法原子 ID 过滤"))
     checks.append(Check("roi_calc 引擎自检", [py, "lj-proposal-skill/scripts/roi_calc.py", "--selfcheck"],
@@ -337,7 +344,7 @@ def build(args):
     checks.append(Check("scaffold_gen 自检", [py, "lj-efficiency-skill/scripts/scaffold_gen.py", "--selfcheck"],
                         min_coverage=10, note="多宿主资产编译、中文 slug 防碰撞与 ROI 换算"))
     checks.append(Check("动态技术栈同步自检", [py, "lj-tech-radar/scripts/stack_sync.py", "--selfcheck"],
-                        min_coverage=18, note="运行态快照分离、权威摘要解析、PEP 691、pricing_key 与人工核验分流"))
+                        min_coverage=22, note="运行态快照分离、OpenRouter+LiteLLM 降级、llms.txt 探测与权威摘要解析"))
     checks.append(Check("radar 数据源离线自检", [py, "lj-tech-radar/scripts/data_sources.py", "selfcheck", "--offline"],
                         min_coverage=12, note="出处守卫、未接线渲染器与 scoped npm 编码"))
     checks.append(Check("eval 体系自洽", [py, "lj-skills/scripts/eval_consistency.py"],
@@ -365,11 +372,12 @@ def build(args):
                         min_coverage=8, requires=[os.path.join("lj-ui-copy-skill", "scripts", "gate.py")],
                         note="规则契约 + 候选定位与干净 ARIA 夹具（不挂全局 hook）"))
     for sk in ATOM_SKILLS:
-        # 下限 200 就是套件自己定的那条（每条线 ≥200 条原子）：层被误截短/文件被移走时，
-        # 判据本身还是全 0 reject，只有条数会说谎——所以条数在这里当闸，不当备注。
+        # 下限按 ATOM_FLOORS 分档：efficiency 静态层已剥离快变价格至 stack_sync.py（下限 25），
+        # industry / proposal 维持 200 —— 层被误截短/文件被移走时仍会红。
+        floor = ATOM_FLOORS.get(sk, ATOM_FLOOR)
         checks.append(Check("原子层 %s" % sk,
                             [py, "lj-skills/scripts/atoms_check.py", "--skill-dir", sk],
-                            min_coverage=ATOM_FLOOR, note="缺字段/编号形状/逐字回指/基准口径"))
+                            min_coverage=floor, note="缺字段/编号形状/逐字回指/基准口径"))
         # --stale-report 一定要显式 --as-of：这个脚本从不自己读「今天」（读了就跑一次变一次，
         # 对拍与台账都没法比），所以日期由调用方给。
         checks.append(Check("到期工单 %s" % sk,
@@ -380,10 +388,11 @@ def build(args):
     for gs in GROUND_SKILLS:
         # 存档目录是这把闸的输入。它们按设计只在工作区（三条线合计 44.59 MiB），
         # 交付包里没有 —— 那种情形是「不适用」，不是「引句没落地」（ADR 0002）。
+        gfloor = ATOM_FLOORS.get("lj-%s-skill" % gs, ATOM_FLOOR)
         checks.append(Check("落地铁证 %s" % gs,
                             [py, "lj-skills/scripts/grounding.py", "--skill", gs,
                              "--report", os.path.join(args.report_dir, "ground-%s.txt" % gs)],
-                            min_coverage=ATOM_FLOOR,
+                            min_coverage=gfloor,
                             requires_any=_ground_archives(gs),
                             note="素材层的引句逐字回指到抓取存档"))
     checks.append(Check("门禁接线（六条线）",

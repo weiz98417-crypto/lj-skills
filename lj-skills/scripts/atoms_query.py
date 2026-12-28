@@ -153,7 +153,7 @@ def _project_compact(row, line_name, as_of):
 
 def query_atoms(line_name, q="", industry="", region="", atom_type="", kind="",
                 track="", effect="", benchmark_only=False, active_only=False,
-                as_of="", limit=8):
+                include_retired=False, as_of="", limit=8):
     rows = load_atoms(line_name)
     terms = [t.strip().lower() for t in re.split(r"[\s,，]+", q or "") if t.strip()]
     ind_f = (industry or "").strip().lower()
@@ -166,6 +166,8 @@ def query_atoms(line_name, q="", industry="", region="", atom_type="", kind="",
     scored = []
     for r in rows:
         fresh = freshness_of(r, as_of)
+        if not include_retired and fresh == "retired":
+            continue
         if active_only and fresh != "active":
             continue
         if ind_f and ind_f not in str(r.get("industry") or "").lower():
@@ -380,17 +382,27 @@ def _selfcheck():
         rows = load_atoms(ln)
         cat = "\n".join(_format_catalog_line(r, ln, as_of) for r in rows)
         cat_bytes = len(cat.encode("utf-8"))
-        total, picked = query_atoms(ln, limit=5, as_of=as_of)
+        total_def, picked = query_atoms(ln, limit=5, as_of=as_of)
+        total_all, _picked_all = query_atoms(ln, limit=5, as_of=as_of, include_retired=True)
         comp = json.dumps([_project_compact(r, ln, as_of) for r in picked], ensure_ascii=False)
         comp_bytes = len(comp.encode("utf-8"))
         ok(f"{ln} loaded > 200", len(rows) > 200)
         ok(f"{ln} catalog >= 10x smaller", raw_bytes / max(1, cat_bytes) >= 10.0)
         ok(f"{ln} 5-compact >= 100x smaller than full", raw_bytes / max(1, comp_bytes) >= 100.0)
-        ok(f"{ln} query returns <= 5", len(picked) <= 5 and total == len(rows))
+        ok(f"{ln} query returns <= 5", len(picked) <= 5 and total_all == len(rows) and total_def <= total_all)
 
-    # Overdue detection sanity on efficiency
-    eff_st = compute_stats("efficiency", as_of)
-    ok("efficiency overdue detected", (eff_st["freshness"].get("overdue") or 0) > 0)
+    # Freshness rules: active overdue vs retired exclusion
+    ok("active past review_due classified overdue",
+       freshness_of({"status": "active", "review_due": "2026-10-14"}, "2026-12-26") == "overdue")
+    ok("retired past review_due stays retired",
+       freshness_of({"status": "retired", "review_due": "2026-10-14"}, "2026-12-26") == "retired")
+    # Efficiency fast/slow separation: retired fast-moving price atoms hidden by default, 0 overdue
+    eff_st = compute_stats("efficiency", "2026-12-28")
+    _eff_tot, eff_picked = query_atoms("efficiency", as_of="2026-12-28", limit=50)
+    ok("efficiency retired >= 180 and overdue == 0 and default excludes retired",
+       (eff_st["freshness"].get("retired") or 0) >= 180
+       and (eff_st["freshness"].get("overdue") or 0) == 0
+       and all(freshness_of(r, "2026-12-28") != "retired" for r in eff_picked))
     # Budget quantiles sanity on proposal (deduped by project code, budget vs award split)
     prop_st = compute_stats("proposal", as_of)
     bq = prop_st.get("budget_wan_quantiles") or {}
@@ -433,6 +445,7 @@ def main(argv=None):
     p_cat = sub.add_parser("catalog")
     add_common(p_cat)
     p_cat.add_argument("--active-only", action="store_true")
+    p_cat.add_argument("--include-retired", action="store_true")
     p_cat.add_argument("--limit", type=int, default=400)
 
     p_s = sub.add_parser("search")
@@ -446,6 +459,7 @@ def main(argv=None):
     p_s.add_argument("--effect", default="")
     p_s.add_argument("--benchmark-only", action="store_true")
     p_s.add_argument("--active-only", action="store_true")
+    p_s.add_argument("--include-retired", action="store_true")
     p_s.add_argument("--limit", type=int, default=8)
     p_s.add_argument("--format", choices=("compact", "full", "json"), default="compact")
 
@@ -469,7 +483,11 @@ def main(argv=None):
     try:
         if ns.cmd == "catalog":
             for ln in lines:
-                _tot, picked = query_atoms(ln, active_only=ns.active_only, as_of=ns.as_of, limit=ns.limit)
+                _tot, picked = query_atoms(
+                    ln, active_only=ns.active_only,
+                    include_retired=ns.include_retired,
+                    as_of=ns.as_of, limit=ns.limit,
+                )
                 _emit(f"# catalog line={ln} shown={len(picked)}/{_tot} as_of={ns.as_of}")
                 for r in picked:
                     _emit(_format_catalog_line(r, ln, ns.as_of))
@@ -482,7 +500,9 @@ def main(argv=None):
                     ln, q=ns.q, industry=ns.industry, region=ns.region,
                     atom_type=ns.atom_type, kind=ns.kind, track=ns.track,
                     effect=ns.effect, benchmark_only=ns.benchmark_only,
-                    active_only=ns.active_only, as_of=ns.as_of, limit=ns.limit,
+                    active_only=ns.active_only,
+                    include_retired=ns.include_retired,
+                    as_of=ns.as_of, limit=ns.limit,
                 )
                 proj = (picked if ns.format == "full"
                         else [_project_compact(r, ln, ns.as_of) for r in picked])

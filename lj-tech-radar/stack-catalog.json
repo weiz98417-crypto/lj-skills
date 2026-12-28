@@ -1,6 +1,6 @@
 {
   "schema": "stack-catalog-1",
-  "updated_at": "2026-12-27",
+  "updated_at": "2026-12-28",
   "ttl_days_default": 14,
   "slots": {
     "domestic_collab_portal": {
@@ -44,6 +44,7 @@
           "name": "DeepSeek API / 开源权重",
           "ecosystem": "hybrid",
           "fit": "高性价比推理与开源私有化首选基座（关注峰谷价与上下文缓存）",
+          "openrouter_key": "deepseek/deepseek-v4.1-flash",
           "pricing_key": "deepseek-chat",
           "official_url": "https://api-docs.deepseek.com/zh-cn/quick_start/pricing/",
           "verify_query": "DeepSeek API 最新定价 峰谷价 上下文缓存 2026"
@@ -53,6 +54,7 @@
           "name": "阿里云百炼 / Qwen（通义千问）",
           "ecosystem": "hybrid",
           "fit": "国内政企与开源微调主力模型家族，支持专享 VPC 与信创适配",
+          "openrouter_key": "qwen/qwen4-max",
           "pricing_key": "qwen",
           "github": "QwenLM/Qwen3",
           "official_url": "https://help.aliyun.com/zh/model-studio/billing-for-model-studio",
@@ -63,6 +65,8 @@
           "name": "火山方舟 / 豆包大模型",
           "ecosystem": "domestic_closed",
           "fit": "高并发 API、实时语音与多模态交互及飞书/扣子生态联动",
+          "openrouter_key": "bytedance-seed/seed-2-1-turbo",
+          "pricing_key": "volcengine/doubao-seed",
           "official_url": "https://www.volcengine.com/docs/82379/1099320",
           "verify_query": "火山方舟 豆包大模型 API 最新定价 2026"
         },
@@ -71,8 +75,30 @@
           "name": "智谱开放平台 / GLM 系列",
           "ecosystem": "hybrid",
           "fit": "国产模型、Coding Plan 套餐与 GUI/Computer Use（AutoGLM）生态",
+          "openrouter_key": "z-ai/glm-5.4",
+          "pricing_key": "zai/glm-5",
           "official_url": "https://open.bigmodel.cn/pricing",
           "verify_query": "智谱 GLM 最新 API 定价 Coding Plan 2026"
+        },
+        {
+          "id": "moonshot-kimi",
+          "name": "月之暗面 / Kimi 开放平台",
+          "ecosystem": "domestic_closed",
+          "fit": "超长上下文（1M）文档理解、智能体长链路与自动续期上下文缓存",
+          "openrouter_key": "moonshotai/kimi-k3.2-flash",
+          "pricing_key": "moonshot/kimi-k3",
+          "official_url": "https://platform.moonshot.cn/docs/pricing/chat",
+          "verify_query": "Kimi 开放平台 API 最新定价 上下文缓存 2026"
+        },
+        {
+          "id": "minimax-api",
+          "name": "MiniMax 开放平台",
+          "ecosystem": "hybrid",
+          "fit": "高性价比长上下文文本、多模态语音/视频与峰谷分时计价",
+          "openrouter_key": "minimax/minimax-m4",
+          "pricing_key": "minimax-m3",
+          "official_url": "https://platform.minimaxi.com/document/Price",
+          "verify_query": "MiniMax API 最新定价 峰谷价 2026"
         }
       ]
     },
@@ -128,6 +154,7 @@
           "ecosystem": "open_source",
           "fit": "技术团队自建内部 AI 应用与多模型灰度路由（支持内网私有化 + MCP）",
           "github": "langgenius/dify",
+          "llms_txt_url": "https://docs.dify.ai/llms.txt",
           "official_url": "https://dify.ai/"
         },
         {
@@ -137,6 +164,7 @@
           "fit": "跨 SaaS/Webhook/数据库定时任务与确定性流程编排（社区可自托管）",
           "github": "n8n-io/n8n",
           "npm": "n8n",
+          "llms_txt_url": "https://docs.n8n.io/llms.txt",
           "official_url": "https://n8n.io/"
         },
         {
@@ -184,6 +212,7 @@
           "fit": "统一连接内部 API/数据库/知识库的开放协议（企业必须做第三方 MCP 供应链白名单审计）",
           "github": "modelcontextprotocol/python-sdk",
           "pypi": "mcp",
+          "llms_txt_url": "https://modelcontextprotocol.io/llms.txt",
           "official_url": "https://modelcontextprotocol.io/"
         },
         {
@@ -192,6 +221,7 @@
           "ecosystem": "hybrid",
           "fit": "原生支持 SKILL.md + MCP + PreToolUse Hooks 的本地自主执行工作台",
           "npm": "@anthropic-ai/claude-code",
+          "llms_txt_url": "https://docs.anthropic.com/llms.txt",
           "official_url": "https://docs.anthropic.com/"
         },
         {

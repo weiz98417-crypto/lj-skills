@@ -1,6 +1,6 @@
-# lj-skills (v2.12.1)
+# lj-skills (v2.14.6)
 
-AI 与行业结合、AI 赋能求职的技能套件。
+AI 与行业结合、AI 赋能求职的技能套件。支持 OpenRouter / LiteLLM 动态价格底座、`llms.txt` 文档探测与快慢变量分家。
 
 ## 套件目录
 

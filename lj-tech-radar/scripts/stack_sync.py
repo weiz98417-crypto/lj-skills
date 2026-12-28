@@ -53,7 +53,9 @@ if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 import data_sources as DS
 
-AUTOMATED_KEYS = ("github", "pypi", "npm", "pricing_key")
+AUTOMATED_KEYS = ("github", "pypi", "npm", "pricing_key", "openrouter_key", "llms_txt_url")
+OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models"
+OPENROUTER_PAGE_URL = "https://openrouter.ai/models"
 PYPI_OFFICIAL_JSON = "https://pypi.org/pypi/%s/json"
 PYPI_TUNA_SIMPLE = "https://pypi.tuna.tsinghua.edu.cn/simple/%s/"
 NPM_MIRRORS = (
@@ -354,6 +356,91 @@ def _fetch_npm_with_fallback(pkg, china_mirror=True):
     return None, last_err
 
 
+def _usd_str_per_million(value):
+    """把 OpenRouter 返回的单 token 美元字符串安全换算为每百万 token 美元价。"""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        num = float(value)
+    except (TypeError, ValueError):
+        return None
+    if num < 0:
+        return None
+    return round(num * 1_000_000, 6)
+
+
+def _match_openrouter_signal(openrouter_key, models_list, retrieved_at):
+    """在 OpenRouter /api/v1/models 列表中匹配 openrouter_key，优先 canonical（排除 :batch/:tee/:free）。"""
+    if not openrouter_key or not isinstance(models_list, list):
+        return None
+    want = openrouter_key.strip().lower()
+    exact = [m for m in models_list if isinstance(m, dict) and str(m.get("id") or "").lower() == want]
+    if exact:
+        ranked = exact
+    else:
+        cands = [
+            m for m in models_list
+            if isinstance(m, dict) and want in str(m.get("id") or "").lower()
+        ]
+        if not cands:
+            return None
+
+        def _sort_key(m):
+            mid = str(m.get("id") or "").lower()
+            is_variant = 1 if any(s in mid for s in (":batch", ":tee", ":free")) else 0
+            is_prefix = 0 if mid.startswith(want) else 1
+            return (is_variant, is_prefix, len(mid), mid)
+
+        ranked = sorted(cands, key=_sort_key)
+
+    first = ranked[0]
+    pricing = first.get("pricing") if isinstance(first.get("pricing"), dict) else {}
+    return {
+        "pricing_key": openrouter_key,
+        "provider_source": "openrouter",
+        "matched_count": len(ranked),
+        "top_keys": [str(m.get("id") or "") for m in ranked[:3]],
+        "input_usd_per_m": _usd_str_per_million(pricing.get("prompt")),
+        "output_usd_per_m": _usd_str_per_million(pricing.get("completion")),
+        "cache_read_usd_per_m": _usd_str_per_million(pricing.get("input_cache_read")),
+        "cache_write_usd_per_m": _usd_str_per_million(pricing.get("input_cache_write")),
+        "context_length": first.get("context_length"),
+        "has_tiered_or_time_overrides": bool(pricing.get("overrides")),
+        "source_url": OPENROUTER_PAGE_URL,
+        "retrieved_at": retrieved_at,
+        "caveat": "OpenRouter 实时 USD 汇总口径，仅供参考，国内人民币阶梯价/资源包须以官方定价页为准。",
+    }
+
+
+def _load_openrouter_cache():
+    st, body, _hdr, _el, err = DS.http_get(OPENROUTER_MODELS_URL, timeout=20)
+    fetched_at = DS.stamp_now()
+    if err or st != 200 or not body:
+        return None, None, (err or ("HTTP %s" % st))
+    try:
+        doc = json.loads(body.decode("utf-8", "replace"))
+        models = doc.get("data") if isinstance(doc, dict) else None
+        if not isinstance(models, list):
+            return None, None, "顶层 data 非数组"
+        return models, fetched_at, None
+    except Exception as exc:
+        return None, None, str(exc)
+
+
+def _probe_llms_txt(url):
+    st, body, _hdr, _el, err = DS.http_get(url, timeout=12)
+    fetched_at = DS.stamp_now()
+    if err or st != 200 or not body:
+        return None, (err or ("HTTP %s" % st))
+    return {
+        "url": url,
+        "status": st,
+        "bytes": len(body),
+        "sha256_short": DS.short_sha256(body),
+        "retrieved_at": fetched_at,
+    }, None
+
+
 def _match_pricing_signal(pricing_key, pricing_table, retrieved_at):
     """在 litellm 定价字典中匹配 pricing_key，返回精简带出处信号或 None。"""
     if not pricing_key or not isinstance(pricing_table, dict):
@@ -365,10 +452,12 @@ def _match_pricing_signal(pricing_key, pricing_table, retrieved_at):
     first = pricing_table.get(hits[0]) or {}
     return {
         "pricing_key": pricing_key,
+        "provider_source": "litellm",
         "matched_count": total,
         "top_keys": hits,
         "input_usd_per_m": DS._num_per_million(first.get("input_cost_per_token")),
         "output_usd_per_m": DS._num_per_million(first.get("output_cost_per_token")),
+        "cache_read_usd_per_m": DS._num_per_million(first.get("cache_read_input_token_cost")),
         "max_input_tokens": first.get("max_input_tokens"),
         "source_url": DS.LITELLM_PAGE_URL,
         "retrieved_at": retrieved_at,
@@ -390,7 +479,7 @@ def _load_pricing_cache():
         return None, None, str(exc)
 
 
-def _refresh_one_item(item, china_mirror=True, pricing_cache=None):
+def _refresh_one_item(item, china_mirror=True, pricing_cache=None, openrouter_cache=None):
     """按是否存在自动化源键分流；无源键项统一提示人工核验（不再误报失败）。"""
     iid = item["id"]
     if not has_automated_source(item):
@@ -404,18 +493,45 @@ def _refresh_one_item(item, china_mirror=True, pricing_cache=None):
     source_url = item.get("official_url") or ""
     retrieved_at = None
 
-    if item.get("pricing_key"):
-        ptable, pret, perr = pricing_cache if pricing_cache else (None, None, "未预载定价表")
-        if ptable and pret:
-            sig = _match_pricing_signal(item["pricing_key"], ptable, pret)
-            if sig:
-                signals["pricing"] = sig
-                source_url = source_url or sig["source_url"]
-                retrieved_at = retrieved_at or pret
+    # 价格信号：优先 OpenRouter 实时 JSON API，失败或未命中自动降级 LiteLLM 定价表
+    if item.get("openrouter_key") or item.get("pricing_key"):
+        price_sig = None
+        price_errs = []
+        if item.get("openrouter_key"):
+            mlist, oret, oerr = openrouter_cache if openrouter_cache else (None, None, "未预载 OpenRouter 表")
+            if mlist and oret:
+                price_sig = _match_openrouter_signal(item["openrouter_key"], mlist, oret)
+                if price_sig:
+                    source_url = source_url or price_sig["source_url"]
+                    retrieved_at = retrieved_at or oret
+                else:
+                    price_errs.append("openrouter:未命中 %s" % item["openrouter_key"])
             else:
-                errors.append("pricing:未命中 %s" % item["pricing_key"])
+                price_errs.append("openrouter:%s" % oerr)
+        if price_sig is None and item.get("pricing_key"):
+            ptable, pret, perr = pricing_cache if pricing_cache else (None, None, "未预载定价表")
+            if ptable and pret:
+                price_sig = _match_pricing_signal(item["pricing_key"], ptable, pret)
+                if price_sig:
+                    source_url = source_url or price_sig["source_url"]
+                    retrieved_at = retrieved_at or pret
+                else:
+                    price_errs.append("pricing:未命中 %s" % item["pricing_key"])
+            else:
+                price_errs.append("pricing:%s" % perr)
+        if price_sig is not None:
+            signals["pricing"] = price_sig
+        elif price_errs:
+            errors.extend(price_errs)
+
+    if item.get("llms_txt_url"):
+        lres, lerr = _probe_llms_txt(item["llms_txt_url"])
+        if lres:
+            signals["llms_txt"] = lres
+            source_url = source_url or lres["url"]
+            retrieved_at = retrieved_at or lres["retrieved_at"]
         else:
-            errors.append("pricing:%s" % perr)
+            errors.append("llms_txt:%s" % lerr)
 
     if item.get("pypi"):
         res, err = _fetch_pypi_with_fallback(item["pypi"], china_mirror=china_mirror)
@@ -509,14 +625,51 @@ def _selfcheck():
     ok("default snapshot outside SKILL_DIR",
        not os.path.normcase(os.path.abspath(default_snapshot_path())).startswith(
            os.path.normcase(os.path.abspath(SKILL_DIR))))
-    # zhipu-glm 与 openclaw 无开源自动化源键 → 必须归入 manual 提示而非报错
-    _i1, _e1, kind_z, _n1 = _refresh_one_item(item_map["zhipu-glm"])
+    # coze-cn 与 openclaw 无开源自动化源键 → 必须归入 manual 提示而非报错
+    _i1, _e1, kind_c, _n1 = _refresh_one_item(item_map["coze-cn"])
     _i2, _e2, kind_o, _n2 = _refresh_one_item(item_map["openclaw"])
-    ok("items without automated keys route to manual verify", kind_z == "manual" and kind_o == "manual")
+    ok("items without automated keys route to manual verify", kind_c == "manual" and kind_o == "manual")
+    # 国产 MaaS 槽位覆盖与 llms.txt 文档探测覆盖
+    maas_items = [it for sl, _sm, it in all_its if sl == "domestic_maas_models"]
+    auto_price_items = [it for _, _, it in all_its if it.get("openrouter_key") or it.get("pricing_key")]
+    llms_items = [it for _, _, it in all_its if it.get("llms_txt_url")]
+    ok("domestic_maas_models has >= 6 items all with automated pricing",
+       len(maas_items) >= 6 and all(it.get("openrouter_key") or it.get("pricing_key") for it in maas_items))
+    ok("automated pricing coverage >= 6 items", len(auto_price_items) >= 6)
+    ok("llms_txt_url coverage >= 4 items", len(llms_items) >= 4)
+    # OpenRouter 价格匹配（canonical 优先于 :batch/:tee/:free）
+    fake_or = [
+        {"id": "z-ai/glm-5.4:batch", "context_length": 1000000,
+         "pricing": {"prompt": "0.000001", "completion": "0.000003"}},
+        {"id": "z-ai/glm-5.4:tee", "context_length": 1000000,
+         "pricing": {"prompt": "0.000002", "completion": "0.000005"}},
+        {"id": "z-ai/glm-5.4", "context_length": 1048576,
+         "pricing": {"prompt": "0.0000014", "completion": "0.0000044",
+                     "input_cache_read": "0.00000026",
+                     "overrides": [{"min_prompt_tokens": 128000, "prompt": "0.000002"}]}},
+    ]
+    osig = _match_openrouter_signal("z-ai/glm-5", fake_or, DS.stamp_now())
+    ok("openrouter matcher prefers canonical and parses cache/overrides",
+       osig is not None and osig["top_keys"][0] == "z-ai/glm-5.4"
+       and osig["input_usd_per_m"] == 1.4 and osig["output_usd_per_m"] == 4.4
+       and osig["cache_read_usd_per_m"] == 0.26 and osig["context_length"] == 1048576
+       and osig["has_tiered_or_time_overrides"] is True)
+    # OpenRouter 离线时自动降级到 LiteLLM pricing_key
+    fake_table = {"deepseek-chat": {"input_cost_per_token": 0.000001, "output_cost_per_token": 0.000002,
+                                    "cache_read_input_token_cost": 0.0000001, "max_input_tokens": 128000}}
+    _fi, fe, fkind, _fnote = _refresh_one_item(
+        item_map["deepseek-api"],
+        pricing_cache=(fake_table, DS.stamp_now(), None),
+        openrouter_cache=(None, None, "offline"),
+    )
+    ok("refresh falls back to litellm when openrouter offline",
+       fkind == "updated" and fe is not None
+       and fe["signals"]["pricing"]["provider_source"] == "litellm"
+       and fe["signals"]["pricing"]["cache_read_usd_per_m"] == 0.1)
     # pricing_key 匹配逻辑
-    fake_table = {"deepseek-chat": {"input_cost_per_token": 0.000001, "output_cost_per_token": 0.000002, "max_input_tokens": 128000}}
     sig = _match_pricing_signal("deepseek-chat", fake_table, DS.stamp_now())
-    ok("pricing_key signal matcher works", sig is not None and sig["input_usd_per_m"] == 1.0)
+    ok("pricing_key signal matcher works",
+       sig is not None and sig["input_usd_per_m"] == 1.0 and sig["provider_source"] == "litellm")
     ok("PEP 691 version extraction works", _extract_pep691_latest({"versions": ["1.0.0", "1.2.3"]}) == "1.2.3")
     ok("activity classification rules",
        classify_activity(True, 5) == "risk_archived"
@@ -621,12 +774,21 @@ def main(argv=None):
     if ns.cmd == "status":
         items = _all_items(cat, "all")
         counts = {"fresh": 0, "stale": 0, "unverified": 0}
+        auto_price_n = 0
+        llms_n = 0
         for _sl, _sm, it in items:
             f, _age = entry_freshness(snap["entries"].get(it["id"]), ttl, ns.as_of)
             counts[f] += 1
+            if it.get("openrouter_key") or it.get("pricing_key"):
+                auto_price_n += 1
+            if it.get("llms_txt_url"):
+                llms_n += 1
         _emit(json.dumps({
             "as_of": ns.as_of, "ttl_days": ttl, "slots": len(cat["slots"]),
-            "total_items": len(items), "freshness": counts,
+            "total_items": len(items),
+            "automated_pricing_items": auto_price_n,
+            "llms_txt_items": llms_n,
+            "freshness": counts,
             "snapshot_path": ns.snapshot,
             "snapshot_updated_at": snap.get("updated_at"),
         }, ensure_ascii=False, indent=2))
@@ -696,6 +858,9 @@ def main(argv=None):
                 else:
                     pending.append(it)
             items = pending
+        openrouter_cache = None
+        if any(it.get("openrouter_key") for it in items):
+            openrouter_cache = _load_openrouter_cache()
         pricing_cache = None
         if any(it.get("pricing_key") for it in items):
             pricing_cache = _load_pricing_cache()
@@ -703,7 +868,7 @@ def main(argv=None):
         if items:
             max_w = max(1, min(16, int(ns.workers or 8), len(items)))
             with ThreadPoolExecutor(max_workers=max_w) as pool:
-                futs = [pool.submit(_refresh_one_item, it, china_mirror, pricing_cache) for it in items]
+                futs = [pool.submit(_refresh_one_item, it, china_mirror, pricing_cache, openrouter_cache) for it in items]
                 for fut in futs:
                     iid, entry, kind, note = fut.result()
                     if kind == "updated" and entry is not None:
