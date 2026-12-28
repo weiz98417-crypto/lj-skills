@@ -73,7 +73,7 @@ def strip_markup(text):
     text = NAV_MARK.sub(u" ", text)
     text = re.sub(r"\[([^\]]*)\]\([^)]*\)", u"\\1", text)
     text = re.sub(r"^:::.*$", u" ", text, flags=re.M)
-    text = re.sub(r"[`*>#]", u" ", text)
+    text = re.sub(r"[`*>#|]", u" ", text)
     return text.replace(u"**", u" ").replace(u"*", u" ")
 
 

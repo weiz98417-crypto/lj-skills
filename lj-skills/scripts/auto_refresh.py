@@ -341,8 +341,34 @@ def needs_stack_refresh(ttl_days=14, as_of=None):
         return True, "unreadable"
 
 
-def needs_atoms_refresh(suite_root=SUITE_ROOT, as_of=None, due_within=14, overlay_doc=None):
-    """快速只读扫描三条原子线合并叠加层后是否存在逾期、due_within 天内到期或 needs_recheck 条目。"""
+def _load_down_hosts(sdir=None):
+    env = (os.environ.get("LJ_LIVENESS_CACHE") or "").strip()
+    fp = os.path.abspath(env) if env else os.path.join(state_dir(sdir), "liveness-cache.json")
+    if not os.path.isfile(fp):
+        return {}
+    try:
+        with io.open(fp, encoding="utf-8-sig", errors="replace") as fh:
+            doc = json.load(fh)
+        dh = doc.get("down_hosts") if isinstance(doc, dict) else None
+        return dh if isinstance(dh, dict) else {}
+    except Exception:
+        return {}
+
+
+def _is_url_host_backed_off(url, down_hosts, today, backoff_days=7):
+    if not url or not down_hosts or backoff_days <= 0:
+        return False
+    import urllib.parse
+    host = urllib.parse.urlparse(str(url)).netloc.lower()
+    rec = down_hosts.get(host)
+    if not isinstance(rec, dict) or not rec.get("failed_on"):
+        return False
+    df = _parse_iso_date(rec.get("failed_on"))
+    return df is not None and 0 <= (today - df).days < int(backoff_days)
+
+
+def needs_atoms_refresh(suite_root=SUITE_ROOT, as_of=None, due_within=14, overlay_doc=None, down_hosts=None, backoff_days=7):
+    """快速只读扫描三条原子线合并叠加层后是否存在逾期、due_within 天内到期或非退避 needs_recheck 条目。"""
     import lines_registry
     scripts_dir = os.path.join(suite_root, "lj-skills", "scripts")
     if not os.path.isdir(scripts_dir):
@@ -354,6 +380,7 @@ def needs_atoms_refresh(suite_root=SUITE_ROOT, as_of=None, due_within=14, overla
 
     today = _parse_iso_date(as_of) or datetime.date.today()
     ov = overlay_doc if overlay_doc is not None else load_overlay()
+    dh = down_hosts if down_hosts is not None else _load_down_hosts()
     pending = 0
     for ln in ("industry", "proposal", "efficiency"):
         entry = reg.get(ln) or {}
@@ -373,7 +400,8 @@ def needs_atoms_refresh(suite_root=SUITE_ROOT, as_of=None, due_within=14, overla
                         if st == "retired":
                             continue
                         if st == "needs_recheck":
-                            pending += 1
+                            if not _is_url_host_backed_off(merged.get("source_url"), dh, today, backoff_days):
+                                pending += 1
                             continue
                         if st == "active":
                             due = _parse_iso_date(merged.get("review_due"))
@@ -492,6 +520,12 @@ def _selfcheck():
         # 12. 真实套件只读扫描可运行
         has_due, cnt = needs_atoms_refresh(SUITE_ROOT, as_of="2026-12-28", due_within=14, overlay_doc={"lines": {}})
         ok("needs_atoms_refresh scans real suite lines cleanly", isinstance(has_due, bool) and isinstance(cnt, int))
+        # 13. down_hosts 退避屏蔽 needs_recheck，避免每天空转拉起后台进程
+        d_today = datetime.date(2026, 12, 28)
+        dh_map = {"www.ccgp-hubei.gov.cn": {"failed_on": "2026-12-28", "reason": "timeout"}}
+        ok("down_hosts backoff masks failing host within 7d window",
+           _is_url_host_backed_off("http://www.ccgp-hubei.gov.cn/notice/1.html", dh_map, d_today, 7)
+           and not _is_url_host_backed_off("http://www.ccgp-hubei.gov.cn/notice/1.html", dh_map, datetime.date(2027, 1, 5), 7))
     finally:
         if old_env is None:
             os.environ.pop("LJ_NO_AUTO_REFRESH", None)

@@ -531,6 +531,34 @@ def _verify_atom_against_fetch(atom, fetch_res, transport):
     return True, f"{anchor}"
 
 
+def _is_host_transport_error(fres):
+    """判定是否属于主机级不可达/网关故障（超时、502/503/504、连接断开），用于触发单域名熔断。"""
+    if fres.get("ok"):
+        return False
+    st = int(fres.get("status") or 0)
+    if st in (502, 503, 504):
+        return True
+    err = str(fres.get("err") or "").lower()
+    return any(tok in err for tok in ("timed out", "timeout", "curl_000", "remotedisconnected", "connection refused", "connection reset", "name or service not known", "http 502", "http 503", "http 504"))
+
+
+def _host_in_backoff(down_hosts, host, as_of_str, backoff_days):
+    if not host or backoff_days <= 0 or not isinstance(down_hosts, dict):
+        return False, None
+    rec = down_hosts.get(host)
+    if not isinstance(rec, dict) or not rec.get("failed_on"):
+        return False, None
+    try:
+        d_fail = datetime.date.fromisoformat(str(rec["failed_on"])[:10])
+        d_now = datetime.date.fromisoformat(as_of_str)
+    except ValueError:
+        return False, None
+    age = (d_now - d_fail).days
+    if 0 <= age < int(backoff_days):
+        return True, rec
+    return False, None
+
+
 def refresh_atom_file(
     atoms_path,
     skill_dir,
@@ -551,6 +579,9 @@ def refresh_atom_file(
     line_name="",
     overlay_mode=False,
     overlay_path="",
+    host_fail_threshold=2,
+    host_backoff_days=7,
+    force_hosts=False,
 ):
     """刷新单个 JSONL 原子文件。overlay_mode=True 时绝不改动原 JSONL，仅写入 atoms-overlay.json。"""
     with io.open(atoms_path, encoding="utf-8") as fh:
@@ -585,7 +616,8 @@ def refresh_atom_file(
         }
 
     cache_doc = load_cache(cache_path) if cache_path else {"schema": "liveness-cache-1", "entries": {}}
-    cache_entries = cache_doc["entries"]
+    cache_entries = cache_doc.setdefault("entries", {})
+    down_hosts = cache_doc.setdefault("down_hosts", {})
     uniq_urls = sorted({r["source_url"] for _i, r in selected})
     use_fetch = fetcher or (
         lambda u, pdf, et, lm: fetch_url_once(
@@ -595,6 +627,9 @@ def refresh_atom_file(
     )
 
     host_sems = collections.defaultdict(lambda: threading.Semaphore(max(1, int(per_host))))
+    host_lock = threading.Lock()
+    host_fail_counts = collections.Counter()
+    host_tripped = {}
     url_results = {}
     url_transports = {}
 
@@ -607,8 +642,37 @@ def refresh_atom_file(
                 "headers": {}, "client": "cache", "err": "",
             }, "cache"
         host = urllib.parse.urlparse(url).netloc.lower()
+        with host_lock:
+            if host in host_tripped:
+                return url, {
+                    "ok": False, "status": 0, "body": b"", "headers": {},
+                    "client": "circuit", "err": f"host_circuit_open:{host} ({host_tripped[host]})",
+                }, "host_circuit_open"
+        if not force_hosts:
+            in_bo, bo_rec = _host_in_backoff(down_hosts, host, as_of_str, host_backoff_days)
+            if in_bo:
+                return url, {
+                    "ok": False, "status": 0, "body": b"", "headers": {},
+                    "client": "backoff", "err": f"host_backoff_skip:{host} (failed_on={bo_rec.get('failed_on')})",
+                }, "host_backoff"
         with host_sems[host]:
+            with host_lock:
+                if host in host_tripped:
+                    return url, {
+                        "ok": False, "status": 0, "body": b"", "headers": {},
+                        "client": "circuit", "err": f"host_circuit_open:{host} ({host_tripped[host]})",
+                    }, "host_circuit_open"
             fres, trans = use_fetch(url, pdf, cent.get("etag", ""), cent.get("last_modified", ""))
+            with host_lock:
+                if fres.get("ok"):
+                    host_fail_counts[host] = 0
+                    down_hosts.pop(host, None)
+                elif _is_host_transport_error(fres):
+                    host_fail_counts[host] += 1
+                    if host_fail_threshold > 0 and host_fail_counts[host] >= int(host_fail_threshold):
+                        reason = str(fres.get("err") or "transport_error")[:80]
+                        host_tripped[host] = reason
+                        down_hosts[host] = {"failed_on": as_of_str, "reason": reason}
             return url, fres, trans
 
     max_w = max(1, min(12, int(workers or 6), len(uniq_urls)))
@@ -879,6 +943,58 @@ def _selfcheck():
            and "overlay_transport" not in merged_rows[0]
            and merged_rows[1]["status"] == "needs_recheck"
            and merged_rows[2]["status"] == "retired")
+
+        # 16. 主机熔断：连续 2 次超时后第 3 条直接短路为 host_circuit_open，不再发起请求
+        cb_fp = os.path.join(tmp, "cb.jsonl")
+        cb_cache = os.path.join(tmp, "cb-cache.json")
+        cb_rows = [
+            dict(atom_b, id=f"jl-t0{i}", status="active", accessed_on="2026-10-01",
+                 review_due="2026-11-01", source_url=f"http://down.example.gov.cn/n{i}.html")
+            for i in range(1, 4)
+        ]
+        _atomic_write_text(cb_fp, "\n".join(json.dumps(x, ensure_ascii=False) for x in cb_rows) + "\n")
+        cb_calls = [0]
+
+        def _timeout_fetch(_u, _p, _e, _l):
+            cb_calls[0] += 1
+            return {"ok": False, "status": 0, "body": b"", "headers": {}, "client": "urllib", "err": "TimeoutError: timed out"}, "failed"
+
+        cb_res = refresh_atom_file(
+            cb_fp, tmp, "2026-12-28", due_within=14, per_host=1, workers=1,
+            cache_path=cb_cache, run_gate_check=False, fetcher=_timeout_fetch,
+            host_fail_threshold=2, host_backoff_days=7,
+        )
+        ok("host circuit breaker trips after threshold and short-circuits remaining URLs",
+           cb_calls[0] == 2 and cb_res["failed"] == 3
+           and any("host_circuit_open" in s["reason"] for s in cb_res["samples_failed"]))
+
+        # 17. 退避窗口内跳过 down_hosts，满 7 天后自动恢复探测
+        bo_calls = [0]
+
+        def _probe_fetch(_u, _p, _e, _l):
+            bo_calls[0] += 1
+            return {"ok": False, "status": 0, "body": b"", "headers": {}, "client": "urllib", "err": "HTTP 502"}, "failed"
+
+        # 注入 down_hosts 缓存后当日再跑：0 次外发
+        _atomic_write_text(cb_cache, json.dumps({
+            "schema": "liveness-cache-1",
+            "entries": {},
+            "down_hosts": {"down.example.gov.cn": {"failed_on": "2026-12-28", "reason": "timed out"}},
+        }))
+        bo_res = refresh_atom_file(
+            cb_fp, tmp, "2026-12-29", due_within=14, include_needs_recheck=True,
+            per_host=1, workers=1, cache_path=cb_cache, run_gate_check=False, fetcher=_probe_fetch,
+            host_fail_threshold=2, host_backoff_days=7,
+        )
+        bo_after = refresh_atom_file(
+            cb_fp, tmp, "2027-01-05", due_within=14, include_needs_recheck=True,
+            per_host=1, workers=1, cache_path=cb_cache, run_gate_check=False, fetcher=_probe_fetch,
+            host_fail_threshold=2, host_backoff_days=7,
+        )
+        ok("down_hosts backoff skips within window and resumes after expiry",
+           bo_calls[0] == 2
+           and all("host_backoff_skip" in s["reason"] for s in bo_res["samples_failed"])
+           and bo_after["failed"] == 3)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -908,6 +1024,9 @@ def main(argv=None):
     ap.add_argument("--timeout", type=int, default=18)
     ap.add_argument("--cache", default=_default_cache_path())
     ap.add_argument("--cache-ttl-days", type=int, default=7)
+    ap.add_argument("--host-fail-threshold", type=int, default=2, help="单域名连续超时/502 达此数即本轮熔断")
+    ap.add_argument("--host-backoff-days", type=int, default=7, help="故障域名退避天数（期内跳过后台重试）")
+    ap.add_argument("--force-hosts", action="store_true", help="忽略 down_hosts 退避强制重探")
     ap.add_argument("--overlay", action="store_true", help="仅写入运行态 atoms-overlay.json，不改动静态 JSONL")
     ap.add_argument("--overlay-path", default="", help="自定义 overlay 文件路径")
     ap.add_argument("--merge-overlay", action="store_true", help="将 atoms-overlay.json 合并回源码仓 JSONL")
@@ -977,6 +1096,9 @@ def main(argv=None):
                     line_name=ln,
                     overlay_mode=ns.overlay,
                     overlay_path=ns.overlay_path,
+                    host_fail_threshold=ns.host_fail_threshold,
+                    host_backoff_days=ns.host_backoff_days,
+                    force_hosts=ns.force_hosts,
                 )
                 s["line"] = ln
                 summaries.append(s)

@@ -1,5 +1,26 @@
 # lj-skills 更新日志
 
+## v2.15.0（2026-12-28）
+
+落地按需本地存档回源（`grounding.py --hydrate`）、单域名故障熔断与退避机制，并退役 10 条经实网核实属于 URL 串页错配的吉林历史重复记录。
+
+### 改动
+
+- **按需可复现本地存档回源（`lj-skills/scripts/grounding.py`、`audit.py`）**：
+  - 新增 `--hydrate` 模式：仅抓取该线 `status=active` 原子的原文到用户级 `~/.lj-skills/grounding-archives/<skill>`（遵循 ADR 0002，不入 Git 与交付包）；PDF 直接在内存中由 PyMuPDF 抽取带 `【PAGE N】` 标记的纯文本，HTML 以 UTF-8 落盘并写入 `manifest.json`；
+  - 新增 `--active-only` 开关（显式汇报跳过的 `retired` / `needs_recheck` 条目数，覆盖数仅按实际受检条目计算），报告输出自动建目录并在无工作区时落至 `~/.lj-skills/reports/`；
+  - `audit.py` 的 `_ground_archives()` 同时识别工作区存档与用户级本地存档目录。
+- **单域名熔断与故障主机退避（`atoms_refresh.py`、`auto_refresh.py`）**：
+  - `atoms_refresh.py` 新增 `--host-fail-threshold`（默认 `2`）、`--host-backoff-days`（默认 `7`）与 `--force-hosts`，同轮连续超时或 `502/503/504` 即短路为 `host_circuit_open` 并写入 `liveness-cache.json` 的 `down_hosts`；
+  - `auto_refresh.py` 的 `needs_atoms_refresh()` 自动跳过退避窗口内的已知故障域名，避免后台每天空转重试；
+  - `audit.py` 同步上调 `atoms_refresh` 下限至 `16`、`auto_refresh` 下限至 `13`。
+- **清理吉林串页错配脏记录（`lj-proposal-skill/references/atoms-procurement-notices.jsonl`）**：
+  - 退役 `jl-c58`、`jl-e26`、`jl-c59`、`jl-e27`、`jl-c60`、`jl-d112`、`jl-e28`、`jl-c61`、`jl-f50`、`jl-e24` 共 10 条 URL 与项目编号/引句串页的重复条目（均配 `link_waived` 合规记录并在 `note` 写明实页名称与替代 `active` 条目）。
+- **落地核验对齐与不可达/漂移条目诚实降级（`refcheck.py`、`audit.py`、`atoms-*.jsonl`）**：
+  - `refcheck.strip_markup()` 补齐 Markdown 表格竖线 `|` 剥离（排版层噪音不参与逐字比对，解决 `wfai-b04` 表格跨列比对误报）；
+  - 三峡集团采购平台 `eps.ctg.com.cn`（`jl-h01`、`jl-h02`、`wfai-l01`、`wfai-l02`）实网 TLS 握手失败且返回 `http 502`，以及上游文档措辞更新导致非逐字匹配的 `wfai-b01`、`wfai-g01`、`wfai-h02`、`wfai-i01`，如实标为 `status=needs_recheck` 并保留原引句与复核日期字段；
+  - `audit.py` 的 `ATOM_FLOORS["lj-efficiency-skill"]` 由 `25` 调整为 `20`（当前活跃且逐字落地 `22` 条）。
+
 ## v2.14.9（2026-12-28）
 
 接入 SWR（Stale-While-Revalidate）后台无感自动保鲜与运行态叠加层（`atoms-overlay.json`），让 Skill 在不改写只读安装包、不破坏 `skills-lock.json` 哈希锁、不阻塞对话启动的前提下自动保鲜动态技术栈与原子层状态。

@@ -24,11 +24,18 @@ atoms_check 共用同一份）。本文件只负责「把原文取出来」与�
 """
 
 import argparse
+import collections
+import concurrent.futures
+import hashlib
 import io
 import json
 import os
 import re
 import sys
+import threading
+import time
+import urllib.parse
+import urllib.request
 
 _HERE = os.path.dirname(os.path.abspath(__file__))          # …/lj-skills/scripts
 if _HERE not in sys.path:
@@ -110,28 +117,217 @@ def file_token_hits(entry_text, corpus):
     return None
 
 
+def user_archive_dir(skill):
+    """用户级可复现本地存档目录（不进 Git / 交付包，遵守 ADR 0002）。"""
+    env = (os.environ.get("LJ_GROUNDING_DIR") or "").strip()
+    root = os.path.abspath(env) if env else os.path.join(os.path.expanduser("~"), ".lj-skills", "grounding-archives")
+    return os.path.join(root, skill)
+
+
+def default_report_path(skill, conf):
+    cand = os.path.join(SUITE, conf["report"])
+    if os.path.isdir(os.path.dirname(cand)):
+        return cand
+    return os.path.join(os.path.expanduser("~"), ".lj-skills", "reports", os.path.basename(conf["report"]))
+
+
+def _pdf_bytes_to_text(raw_bytes):
+    """用 PyMuPDF 从内存 PDF 字节提取逐页文本并插入 【PAGE N】 标记（契合 refcheck 剥离规则）。"""
+    try:
+        import fitz
+    except ImportError:
+        return None, "missing_pymupdf"
+    doc = fitz.open(stream=raw_bytes, filetype="pdf")
+    try:
+        parts = []
+        for idx, page in enumerate(doc, 1):
+            parts.append(u"【PAGE %d】\n%s" % (idx, page.get_text("text") or u""))
+        return u"\n".join(parts), None
+    except Exception as exc:
+        return None, str(exc)
+    finally:
+        doc.close()
+
+
+def _archive_filename_for_url(url, is_pdf):
+    digest = hashlib.sha1(url.encode("utf-8")).hexdigest()[:12]
+    if is_pdf:
+        base = urllib.parse.unquote(urllib.parse.urlparse(url).path.split("/")[-1])
+        stem = re.sub(r"\.pdf$", "", base, flags=re.I)
+        stem = re.sub(r'[<>:"/\\|?*]+', "_", stem).strip() or digest
+        return f"{stem}.txt"
+    return f"{digest}.html"
+
+
+def hydrate_archives(skill, atoms_path, dest_dir, workers=6, per_host=2, timeout=18,
+                     force=False, host_fail_threshold=2):
+    """按需抓取该线 active 原子的 source_url 到用户级本地存档目录（PDF 抽纯文本，HTML 存 UTF-8）。"""
+    import atoms_refresh as ARF
+    rows = load_rows(atoms_path)
+    active_urls = sorted({
+        str(r.get("source_url") or "").strip()
+        for r in rows
+        if str(r.get("status") or "").strip().lower() == "active"
+        and str(r.get("source_url") or "").strip().startswith(("http://", "https://"))
+    })
+    os.makedirs(dest_dir, exist_ok=True)
+    man_path = os.path.join(dest_dir, "manifest.json")
+    manifest = {}
+    if os.path.isfile(man_path):
+        try:
+            manifest = json.load(io.open(man_path, encoding="utf-8", errors="replace"))
+        except Exception:
+            manifest = {}
+    entries_map = manifest.setdefault("urls", {})
+
+    pending = []
+    skipped = 0
+    for u in active_urls:
+        pdf = ARF.is_pdf_url(u)
+        fn = _archive_filename_for_url(u, pdf)
+        fp = os.path.join(dest_dir, fn)
+        if not force and os.path.isfile(fp) and os.path.getsize(fp) > 200:
+            skipped += 1
+        else:
+            pending.append((u, pdf, fn, fp))
+
+    host_sems = collections.defaultdict(lambda: threading.Semaphore(max(1, int(per_host))))
+    host_lock = threading.Lock()
+    host_fails = collections.Counter()
+    host_tripped = {}
+    fetched = 0
+    failed = []
+    today = time.strftime("%Y-%m-%d")
+
+    def _job(item):
+        u, pdf, fn, fp = item
+        host = urllib.parse.urlparse(u).netloc.lower()
+        with host_sems[host]:
+            with host_lock:
+                if host in host_tripped:
+                    return u, False, fn, f"host_circuit_open:{host}", ""
+            # Hydrate 需要完整 PDF 字节来抽文本，不能只抓 1KB Range
+            fres, trans = ARF.fetch_url_once(u, is_pdf=False, timeout=timeout, allow_http_fallback=True)
+            if not fres.get("ok"):
+                with host_lock:
+                    if ARF._is_host_transport_error(fres):
+                        host_fails[host] += 1
+                        if host_fail_threshold > 0 and host_fails[host] >= int(host_fail_threshold):
+                            host_tripped[host] = str(fres.get("err") or "transport_error")[:60]
+                return u, False, fn, str(fres.get("err") or "fetch_failed"), trans
+            raw = fres.get("body") or b""
+            if pdf:
+                # 兜底：若 urllib 截断或大 PDF > 1.5MB，改用完整下载
+                if len(raw) >= 1_500_000:
+                    try:
+                        req = urllib.request.Request(u, headers={"User-Agent": ARF.UA})
+                        with urllib.request.urlopen(req, timeout=max(30, int(timeout))) as resp:
+                            raw = resp.read()
+                    except Exception:
+                        pass
+                txt, perr = _pdf_bytes_to_text(raw)
+                if perr or not txt:
+                    return u, False, fn, f"pdf_extract_failed:{perr}", trans
+                text_out = txt
+            else:
+                hdr = fres.get("headers") or {}
+                text_out = ARF.decode_html_bytes(raw, hdr.get("content-type", ""))
+                if len(text_out.encode("utf-8", "ignore")) < 200:
+                    return u, False, fn, f"empty_html:{len(text_out)}chars", trans
+            with host_lock:
+                host_fails[host] = 0
+            tmp_fp = fp + ".tmp"
+            with io.open(tmp_fp, "w", encoding="utf-8", newline="\n") as fh:
+                fh.write(text_out)
+            os.replace(tmp_fp, fp)
+            sha = hashlib.sha256(text_out.encode("utf-8")).hexdigest()[:16]
+            return u, True, fn, sha, trans
+
+    if pending:
+        max_w = max(1, min(12, int(workers or 6), len(pending)))
+        with concurrent.futures.ThreadPoolExecutor(max_workers=max_w) as pool:
+            for u, ok, fn, info, trans in pool.map(_job, pending):
+                if ok:
+                    fetched += 1
+                    entries_map[u] = {"file": fn, "fetched_on": today, "transport": trans, "sha256_16": info}
+                else:
+                    failed.append({"url": u, "reason": info, "transport": trans})
+
+    manifest["skill"] = skill
+    manifest["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    with io.open(man_path + ".tmp", "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
+    os.replace(man_path + ".tmp", man_path)
+    return {
+        "skill": skill,
+        "dest": dest_dir,
+        "total_active_urls": len(active_urls),
+        "skipped_existing": skipped,
+        "fetched": fetched,
+        "failed": len(failed),
+        "samples_failed": failed[:15],
+    }
+
+
 def run(args):
     conf = SKILLS[args.skill]
     atoms_path = args.atoms or os.path.join(SUITE, conf["atoms"])
     material_path = args.material or os.path.join(SUITE, conf["material"])
-    archive_dirs = ([os.path.abspath(d) for d in args.archives] if args.archives
-                    else [os.path.join(SUITE, d) for d in conf["archives"]])
-    report = args.report or os.path.join(SUITE, conf["report"])
+    if args.archives:
+        archive_dirs = [os.path.abspath(d) for d in args.archives]
+    else:
+        archive_dirs = [os.path.join(SUITE, d) for d in conf["archives"]]
+        udir = user_archive_dir(args.skill)
+        if os.path.isdir(udir):
+            archive_dirs.append(udir)
+    report = args.report or default_report_path(args.skill, conf)
+    os.makedirs(os.path.dirname(os.path.abspath(report)), exist_ok=True)
 
     if not os.path.isfile(atoms_path):
         sys.stdout.write("NO-ATOMS %s\n" % atoms_path.encode("ascii", "replace").decode())
         return 2
+    if args.hydrate:
+        import urllib.request as _ur  # noqa: F401
+        hres = hydrate_archives(
+            args.skill, atoms_path, user_archive_dir(args.skill),
+            workers=args.workers, per_host=args.per_host, timeout=args.timeout,
+            force=args.force_hydrate,
+        )
+        sys.stdout.write(
+            "HYDRATE skill=%s urls=%d fetched=%d skipped=%d failed=%d dest=%s\n"
+            % (hres["skill"], hres["total_active_urls"], hres["fetched"],
+               hres["skipped_existing"], hres["failed"],
+               hres["dest"].encode("ascii", "replace").decode())
+        )
+        for sf in hres["samples_failed"][:10]:
+            sys.stdout.write("  FAIL %s | %s\n" % (sf["reason"], sf["url"]))
+        return 0 if hres["fetched"] + hres["skipped_existing"] > 0 else 2
+
     rows = load_rows(atoms_path)
     material_text = RC.read_any(material_path)
     corpus = []
     for d in archive_dirs:
-        corpus.extend(RC.archive_corpus(d))
+        corpus.extend(item for item in RC.archive_corpus(d) if item[0].lower() != "manifest.json")
 
-    targets = [r for r in rows if (r.get("accessed_on") or "") >= args.since]
+    retired_skipped = 0
+    recheck_skipped = 0
+    scoped_rows = []
+    for r in rows:
+        if args.active_only:
+            st = str(r.get("status") or "").strip().lower()
+            if st == "retired":
+                retired_skipped += 1
+                continue
+            if st == "needs_recheck":
+                recheck_skipped += 1
+                continue
+        scoped_rows.append(r)
+
+    targets = [r for r in scoped_rows if (r.get("accessed_on") or "") >= args.since]
     lines = [u"原子层落地铁证（引句 → 抓取存档）",
              u"档位：%s" % args.skill,
-             u"原子总数：%d；本次审计范围 accessed_on >= %s：%d 条"
-             % (len(rows), args.since, len(targets)),
+             u"原子总数：%d；active_only=%s（跳过 retired=%d / needs_recheck=%d）；本次审计范围 accessed_on >= %s：%d 条"
+             % (len(rows), str(args.active_only).lower(), retired_skipped, recheck_skipped, args.since, len(targets)),
              u"存档目录：%s" % u"、".join(archive_dirs),
              u"存档文件数：%d" % len(corpus),
              u""]
@@ -218,9 +414,10 @@ def run(args):
                 lines.append(u"      %s" % why)
     io.open(report, "w", encoding="utf-8", newline="\n").write(u"\n".join(lines) + u"\n")
 
-    sys.stdout.write("GROUND skill=%s atoms=%d targets=%d unaudited=%d corpus=%d quotes_hit=%d "
-                     "misses=%d partial=%s\n"
-                     % (args.skill, len(rows), len(targets), len(rows) - len(targets),
+    sys.stdout.write("GROUND skill=%s atoms=%d targets=%d unaudited=%d retired_skipped=%d recheck_skipped=%d "
+                     "corpus=%d quotes_hit=%d misses=%d partial=%s\n"
+                     % (args.skill, len(targets), len(targets), len(scoped_rows) - len(targets),
+                        retired_skipped, recheck_skipped,
                         len(corpus), hits,
                         len(misses), str(partial).lower()))
     if misses:
@@ -248,6 +445,14 @@ def main():
                          "交付包里没有那些存档，使用者自己抓回来的页面就用这个入口喂进来")
     ap.add_argument("--allow-partial", dest="allow_partial", action="store_true",
                     help="承认局部审计（默认不承认）：局部审计不是全层绿，退出码给 3")
+    ap.add_argument("--active-only", action="store_true",
+                    help="仅核验 status=active 的现役条目（显式汇报跳过的 retired / needs_recheck 数量）")
+    ap.add_argument("--hydrate", action="store_true",
+                    help="按需拉取该线 active 原子的原文到用户级 ~/.lj-skills/grounding-archives/<skill>（不进 Git/交付包）")
+    ap.add_argument("--force-hydrate", action="store_true", help="强制重抓已存在的本地存档")
+    ap.add_argument("--workers", type=int, default=6)
+    ap.add_argument("--per-host", type=int, default=2)
+    ap.add_argument("--timeout", type=int, default=18)
     args = ap.parse_args()
     try:
         sys.stdout.reconfigure(encoding="utf-8")

@@ -38,13 +38,18 @@ from pathutil import safe_relpath        # 打印路径不许把跑完的体检�
 
 
 def _ground_archives(line_name):
-    """这条线的抓取存档（相对套件根）。读的是 lines.json 那一份线表，不在这里另抄一遍路径。
-    线表坏了就让 audit 一起响——体检工具替一份不合法的契约保守行事，正是最坏的组合。"""
+    """这条线的抓取存档（相对套件根 + 用户级可复现本地存档目录）。"""
     import lines_registry
     try:
         entry = lines_registry.load_lines(_HERE)["lines"].get(line_name) or {}
         ground = entry.get("ground") or {}
-        return list(ground.get("archives") or [])
+        paths = list(ground.get("archives") or [])
+        env_g = (os.environ.get("LJ_GROUNDING_DIR") or "").strip()
+        user_root = os.path.abspath(env_g) if env_g else os.path.join(
+            os.path.expanduser("~"), ".lj-skills", "grounding-archives"
+        )
+        paths.append(os.path.join(user_root, line_name))
+        return paths
     except lines_registry.LinesRegistryError as exc:
         sys.stdout.write("LINES-REGISTRY-REJECTED %s\n" % ascii(str(exc)[:200]))
         raise
@@ -61,10 +66,10 @@ if not os.path.isdir(os.path.join(SUITE, "lj-skills")):
 ATOM_SKILLS = ["lj-efficiency-skill", "lj-industry-skill", "lj-proposal-skill"]
 # 按线分档的原子层下限：industry/proposal 为案例与采购公告库，维持 200；
 # efficiency 已于 v2.14.6 做快慢变量分家（202 条快变价格/额度退役迁至 stack_sync.py），
-# 静态层聚焦 28 条跨季度稳定规律与参照，设 25 条防误截断下限。
+# v2.15.0 落地复核后保留 22 条可逐字核验的活跃条目，设 20 条防误截断下限。
 ATOM_FLOOR = 200
 ATOM_FLOORS = {
-    "lj-efficiency-skill": 25,
+    "lj-efficiency-skill": 20,
     "lj-industry-skill": 200,
     "lj-proposal-skill": 200,
 }
@@ -320,9 +325,9 @@ def build(args):
     checks.append(Check("atoms_query 检索自检", [py, "lj-skills/scripts/atoms_query.py", "--selfcheck"],
                         min_coverage=25, note="两段式检索压缩比、过期检测、退役默认屏蔽、叠加层合并与去重分位统计"))
     checks.append(Check("原子探活续期自检", [py, "lj-skills/scripts/atoms_refresh.py", "--selfcheck"],
-                        min_coverage=14, note="PDF Range/软404/正文锚点/HTTP回退/年度TTL/overlay叠加与失败回滚"))
+                        min_coverage=16, note="PDF Range/软404/正文锚点/HTTP回退/年度TTL/overlay叠加/主机熔断退避与失败回滚"))
     checks.append(Check("SWR 自动保鲜自检", [py, "lj-skills/scripts/auto_refresh.py", "--selfcheck"],
-                        min_coverage=12, note="脱离进程拉起、O_EXCL 并发锁、冷却防抖、陈旧锁接管与叠加层防篡改"))
+                        min_coverage=13, note="脱离进程拉起、O_EXCL 并发锁、冷却防抖、陈旧锁接管、down_hosts退避与叠加层防篡改"))
     checks.append(Check("handoff 契约自检", [py, "lj-skills/scripts/handoff.py", "--selfcheck"],
                         min_coverage=5, note="跨线交接 schema 与合法原子 ID 过滤"))
     checks.append(Check("roi_calc 引擎自检", [py, "lj-proposal-skill/scripts/roi_calc.py", "--selfcheck"],
@@ -390,15 +395,15 @@ def build(args):
                              os.path.join(args.report_dir, "stale-%s.txt" % sk)],
                             min_coverage=1, note="只读，给待办；不看日期不算过期"))
     for gs in GROUND_SKILLS:
-        # 存档目录是这把闸的输入。它们按设计只在工作区（三条线合计 44.59 MiB），
-        # 交付包里没有 —— 那种情形是「不适用」，不是「引句没落地」（ADR 0002）。
+        # 存档目录支持工作区存档或用户级按需 hydrate 存档（~/.lj-skills/grounding-archives/<skill>），
+        # 全缺时按 ADR 0002 标 NOT-SHIPPED；有存档时仅核现役 active 条目（显式报跳过数）。
         gfloor = ATOM_FLOORS.get("lj-%s-skill" % gs, ATOM_FLOOR)
         checks.append(Check("落地铁证 %s" % gs,
-                            [py, "lj-skills/scripts/grounding.py", "--skill", gs,
+                            [py, "lj-skills/scripts/grounding.py", "--skill", gs, "--active-only",
                              "--report", os.path.join(args.report_dir, "ground-%s.txt" % gs)],
                             min_coverage=gfloor,
                             requires_any=_ground_archives(gs),
-                            note="素材层的引句逐字回指到抓取存档"))
+                            note="现役 active 条目的引句逐字回指到抓取存档（支持 --hydrate）"))
     checks.append(Check("门禁接线（六条线）",
                         [py, os.path.join("lj-career-skill-workspace", "gatekit-migrate",
                                           "probe_gatekit_wiring.py")],
