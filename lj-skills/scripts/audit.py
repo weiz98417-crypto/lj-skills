@@ -319,6 +319,8 @@ def build(args):
                         min_coverage=50, note="逐字回指判法 + 三个适配器"))
     checks.append(Check("atoms_query 检索自检", [py, "lj-skills/scripts/atoms_query.py", "--selfcheck"],
                         min_coverage=22, note="两段式检索压缩比、过期检测、退役默认屏蔽与去重分位统计"))
+    checks.append(Check("原子探活续期自检", [py, "lj-skills/scripts/atoms_refresh.py", "--selfcheck"],
+                        min_coverage=12, note="PDF Range/软404/正文锚点/HTTP回退/年度TTL与失败回滚"))
     checks.append(Check("handoff 契约自检", [py, "lj-skills/scripts/handoff.py", "--selfcheck"],
                         min_coverage=5, note="跨线交接 schema 与合法原子 ID 过滤"))
     checks.append(Check("roi_calc 引擎自检", [py, "lj-proposal-skill/scripts/roi_calc.py", "--selfcheck"],

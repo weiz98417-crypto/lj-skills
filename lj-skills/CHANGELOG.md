@@ -1,5 +1,18 @@
 # lj-skills 更新日志
 
+## v2.14.8（2026-12-28）
+
+新增零依赖内容级自动探活与安全续期引擎 `lj-skills/scripts/atoms_refresh.py`，完成 `lj-industry-skill` 工信部实践样本 PDF 与 `lj-proposal-skill` 历史政府采购公告的全自动内容核验与年度续期。
+
+### 改动
+
+- **内容级自动探活续期引擎（`lj-skills/scripts/atoms_refresh.py`）**：
+  - 由 `lines.json` 驱动，支持 `--due-within`、`--include-needs-recheck`、`--all-active`、`--review-days auto|keep|90|365`、单域名并发限流 `--per-host` 与本地条件请求缓存（`ETag` / `Last-Modified` / `304`）；
+  - PDF 采用 `Range: bytes=0-1023` 零冗余探活并校验 `%PDF-` 文件头（拒绝伪装 HTML 200）；HTML 自动识别 UTF-8 / GB18030，拦截软 404，按引句/项目编号/标题核心词校验正文锚点；
+  - 对老旧政务网 TLS 握手失败（如 `ggzyzx.jl.gov.cn`）提供同路径 `http_fallback` 并在该通道强制要求正文锚点命中；
+  - 静态历史公文与工信部年度 PDF 实测通过后自动升级为 `review_days=365`（年度复核），失败自动降级 `needs_recheck`；落盘后自动跑 `atoms_check.py`，校验失败即回滚原文件。
+- **体检与文档同步**：`audit.py` 新增 `atoms_refresh.py --selfcheck`（下限 `12`），同步更新 `README.md`、`lj-skills/README.md` 与 `build-plugin.py`。
+
 ## v2.14.7（2026-12-28）
 
 完成 `lj-industry-skill` / `lj-proposal-skill` 到期原子的实网复访核查与处置，并将 `lj-career-skill` 接入共享运行时经验库 `lessons_store.py`。
