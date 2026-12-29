@@ -1,5 +1,22 @@
 # lj-skills 更新日志
 
+## v2.18.0（2026-12-29）
+
+将 `lj-tech-radar` 升级为独立可交付的技术选型工作台：补齐 `2026-12-29` 核心能力槽位、新增 `radar_cli.py`（加权决策矩阵、实时成本与混合路由/私有化拐点、POC 一票否决决策卡、ADR 与 `handoff-1` 交接），并接入共享经验库。
+
+### 改动
+
+- **扩充 10 槽位动态技术栈目录（`lj-tech-radar/stack-catalog.json`）**：
+  - 新增 `code_agent_frameworks`（`langgraph`、`claude-agent-sdk`、`openai-agents-sdk`、`google-adk`、`pydantic-ai`）、`ai_mcp_gateway`（`litellm-proxy`、`higress-ai-gateway`）与 `ai_eval_observability`（`langfuse`、`promptfoo`、`otel-genai`）；
+  - 在 `doc_parsing_rag` 补入 `lightrag` 与 `pgvector`；补全 `protocols` 与 `self_hostable` 属性。
+- **新增确定性选型工作台（`lj-tech-radar/scripts/radar_cli.py`）**：
+  - `compare`：按 `efficiency` / `industry` / `xinchuang` 权重输出决策矩阵，读取快照活态/归档/协议信号，缺实测维度保持 `待补实测`（`null`）绝不编分，自动亮出停维与锁定红牌；
+  - `cost-matrix`：消费 6 家国产 MaaS 实时单价，输出缓存命中率敏感性（`0%`/`50%`/`80%`）、快慢混合路由降本比例与 API vs 私有化日调用量盈亏平衡拐点；
+  - `poc-kit`：生成 2026 POC 验收与止损清单（含 MCP 供应链、数据不出域、OTel GenAI Trace 溯源与信创红线），支持导出 A4 打印决策卡 HTML/PDF；
+  - `render-adr`：生成带实时快照时间戳、弃选理由与重评触发条件的 MADR/Nygard ADR；
+  - `export-handoff`：导出通过 `handoff.py` 校验的 `handoff-1` 跨线交接包（同步将 `radar` 纳入 `handoff.py` 合法来源与目标）。
+- **经验库接线、文档翻新与体检对齐**：`lj-tech-radar/scripts/gate.py` 增加 `lessons` 透传；更新 `SKILL.md`（明确双模式与两份缓存分工）、`references/tech-maturity-framework.md`（修正确定性规则层定位，补充 2026 Q4 选型反模式红线）、`commands/lj-radar.md`、`audit.py`（新增 `radar_cli` 检查，下限 `18`）与 `README.md`。
+
 ## v2.17.0（2026-12-29）
 
 将 `lj-career-skill` 升级到 `2026-12-29` 标杆简历与工程实证水准：支持单一主档案多视图裁剪、嵌套多页深度简历与完整代表作说明书、Python AST 仓库实证扫描，以及数字真实性核查与实时模型成本反算。

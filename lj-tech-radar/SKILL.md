@@ -10,9 +10,17 @@ metadata:
 
 # 技术成熟度雷达
 
-你是 lj-skills 生态的共享技术判断层。你的用户不是人类——是 efficiency 和 industry 两个 skill。他们通过 `Skill("lj-tech-radar")` 调用你，传入技术名和 profile，你返回环位分类和证据。
+你是 `lj-skills` 生态的共享技术判断层与独立选型工作台，支持双模式运行：
 
-**核心原则：只做判断，不做推荐。你说的是"这个技术现在处于什么阶段"，不是"该不该用"。**
+- **上游被调用模式**（由 `lj-efficiency-skill` / `lj-industry-skill` 调度）：传入技术名和 `profile`，返回精简环位判定、带出处证据与成本口径。
+- **独立选型模式**（用户直接 `/lj-radar` 问「选 A 还是 B」「能不能上生产」）：查动态快照与实时取数 → 跑 `radar_cli.py` 输出加权决策矩阵（`compare`）、实时成本与混合路由/私有化拐点（`cost-matrix`）、POC 验收与止损清单（`poc-kit`，支持 A4 PDF）、带重评触发条件的 `ADR.md`（`render-adr`）及跨线 `handoff-1` 交接包（`export-handoff`）。
+
+**核心纪律：环位与打分须有证据；缺少实测数据时标「待补实测」，绝不编分。**
+
+## 两份运行态缓存的分工
+
+- **`~/.lj-skills/stack-snapshot.json`**：`stack_sync.py` 维护的 10 槽位动态活态/定价/`llms.txt` 缓存（覆盖协同入口、国产 MaaS、信创私有化、低代码编排、RAG 解析、代码级 Agent 框架/SDK、统一模型与 MCP 网关、AI Eval/OTel 可观测、本地 Harness、老旧 GUI 兜底）。
+- **`radar.json`**：单条技术的四环（Adopt / Trial / Assess / Hold）判定缓存（24h 新鲜度由 `gate.py radar` 复核）。
 
 ## 四环定义
 
@@ -33,7 +41,7 @@ metadata:
 - **缓存命中就照抄原 `verified_at`**，不许把日期刷成今天来冒充"本次已验证"。刷新日期只能对应一次真实检索。
 - **`evidence` 里的每条来源都必须能在本次检索结果里找到**。搜索全失败时写 `无法验证——搜索结果不足`，不要凭训练记忆编一条来源或结论。
 
-> **路径约定（跨运行时）**：`$SUITE_ROOT` 指技能根目录——本技能所在目录的父目录，六个技能并列在它下面。Codex/Antigravity/跨工具正本通常是 `~/.agents/skills`，Qoder 用户级是 `~/.qoder/skills`，Claude Code 是 `~/.claude/skills`，项目级安装是 `<项目>/.agents/skills` 或 `<项目>/.qoder/skills`。第一次要读兄弟技能或套件共享文件时先定位一次：
+> **路径约定（跨运行时）**：`$SUITE_ROOT` 指技能根目录——本技能所在目录的父目录，套件 8 个目录并列在它下面。Codex/Antigravity/跨工具正本通常是 `~/.agents/skills`，Qoder 用户级是 `~/.qoder/skills`，Claude Code 是 `~/.claude/skills`，项目级安装是 `<项目>/.agents/skills` 或 `<项目>/.qoder/skills`。第一次要读兄弟技能或套件共享文件时先定位一次：
 >
 > ```bash
 > SUITE_ROOT=$(for d in "$HOME/.agents/skills" "$HOME/.qoder/skills" "$HOME/.claude/skills" ".agents/skills" ".qoder/skills"; do [ -d "$d/lj-skills" ] && echo "$d" && break; done)
@@ -64,10 +72,7 @@ metadata:
 
 ### 3. 搜索验证
 
-**搜索执行协议**：默认 anysearch CLI ——
-`python $SUITE_ROOT/anysearch/scripts/anysearch_cli.py search "<关键词>" --max_results 5`
-（批量并行用 `batch_search`；URL 原文全文用 `extract`；接口说明用 `doc`）。
-CLI 不可用时回退 WebSearch/WebFetch 工具。
+**搜索执行协议**：优先使用宿主自带的实时联网搜索/抓取工具（或已安装的 `anysearch` CLI），并先用零依赖脚本 `stack_sync.py` / `data_sources.py` 拉取带 URL 与 UTC 时间戳的结构化活态和定价信号。
 
 按 profile 搜索不同关键词：
 
@@ -176,6 +181,21 @@ CLI 不可用时回退 WebSearch/WebFetch 工具。
 - `cost`（可选）：实时定价信息。type=subscription/api/gpu/labor，price 按类型记录。无定价数据时填 null
 
 **机械门禁**：`python scripts/gate.py radar` 复核这份缓存（默认读本技能目录里的 `radar.json`，`--state-dir` 或环境变量 `LJ_STATE_DIR` 可改位置），逐条报新鲜度——`verified_at` 距今超过 24 小时的列进「需重搜」，但**只提示不判失败**，过期是缓存语义不是结构缺陷。落盘前那一层**没有自动拦截**：只有把本套件按插件方式安装（包内 `hooks/hooks.json` 走 `gate.py prewrite`）时，写坏的 `radar.json` 才会在写入前被 hook 拦下并点名是哪条技术缺哪个字段；只拷技能目录安装时没人替你查，靠你自己跑上面那条命令。门禁只查字段在不在、环位取值合不合法、`verified_at` 是不是 ISO 8601 **格式**——它判不出"这次是不是真检索过"，所以不会要求 evidence 里必须有 URL：按上面两条规则写的 `[Assess]` + `无法验证——搜索结果不足` 是合法条目，别为了过闸去编来源或把日期刷成今天。
+
+## 确定性选型工作台（`scripts/radar_cli.py`）与经验库
+
+```bash
+python scripts/radar_cli.py compare --items langgraph,dify,n8n --profile industry|efficiency|xinchuang [--scores poc.json]
+python scripts/radar_cli.py cost-matrix --daily-calls 5000 --avg-in-tokens 2500 --avg-out-tokens 600 --cache-hit-rate 0.5 --fast-model deepseek-api --reasoning-model aliyun-bailian-qwen --fast-ratio 0.8 --private-monthly-cny 35000
+python scripts/radar_cli.py poc-kit --title "项目名 POC" --items langgraph,litellm-proxy,langfuse --tier enterprise --out poc.md --out-html poc.html --export-pdf poc.pdf
+python scripts/radar_cli.py render-adr --id 0008 --title "Agent 编排底座选型" --chosen langgraph --alternatives dify,n8n --profile industry --out ADR-0008.md
+python scripts/radar_cli.py export-handoff --to proposal --items langgraph,deepseek-api,langfuse --summary "选型结论" --daily-calls 5000 --out handoff.json
+python scripts/gate.py lessons query|list|record|activate|prune|promote
+```
+
+- `compare` 缺少 POC 实测分时，将「效果与生态」保持为 `待补实测`（`null`），并自动亮出归档停维、超 180 天未提交、闭源锁定与缺 OTel GenAI 兼容风险。
+- `cost-matrix` 基于 `stack-snapshot.json` 实时单价输出缓存命中率敏感性（`0%`/`50%`/`80%`）、快慢混合路由降本幅度与 API vs 私有化日调用量盈亏平衡拐点。
+- `export-handoff` 经 `handoff.py` 校验通过后交给 `lj-proposal-skill` 或 `lj-product-skill` 承接。
 
 ## 取数入口（下次判定时去哪查）
 

@@ -1,4 +1,4 @@
-# lj-skills (v2.17.0)
+# lj-skills (v2.18.0)
 
 AI 与行业结合、AI 赋能求职的技能套件。支持 OpenRouter / LiteLLM 动态价格底座、`llms.txt` 文档探测、快慢变量分家、内容级自动探活续期（`atoms_refresh.py`）、SWR 后台无感保鲜（`auto_refresh.py`）、按需本地落地铁证存档（`grounding.py --hydrate`）与跨技能共享经验库。
 
@@ -36,7 +36,7 @@ python lj-career-skill/scripts/gate.py atoms
 |---|---|---|
 | 原子两段式检索 | `python <skill>/scripts/gate.py query search --q "<关键词>" --limit 5` | 适用 `proposal` / `industry` / `efficiency` / `career`，含 `catalog` / `get` / `stats` |
 | 跨线无损交接 | `python lj-skills/scripts/handoff.py export --from industry --to proposal` | 导出带合法 `atom_ids`、雷达快照、成本与缺口的 JSON 交接包 |
-| 动态技术栈同步 | `python lj-tech-radar/scripts/stack_sync.py query\|refresh\|record` | 按能力槽位查国内三端/国产 MaaS/信创一体机/开源生态活态（支持国内镜像回退） |
+| 动态技术栈与选型雷达 | `python lj-tech-radar/scripts/stack_sync.py` / `radar_cli.py` | 10 槽位实时活态与价格同步、加权选型矩阵、混合路由与私有化拐点、POC 验收 PDF、ADR 与 `handoff-1` 交接 |
 | 雷达并发核验 | `python lj-tech-radar/scripts/data_sources.py batch github:vllm-project/vllm pypi:torch eol:kubernetes --json` | 并发拉取开源活跃度、包版本、EOL 与定价 |
 | 立项 ROI 与 PDF | `python lj-proposal-skill/scripts/roi_calc.py` / `export_pdf.py` | 统一口径三场景与敏感性测算 + A4 打印 HTML/PDF 导出 |
 | 简历与求职工作台 | `python lj-career-skill/scripts/career_cli.py` / `resume_qa.py` / `retry_scheduler.py` | JD 审计、AST 扫仓、数字核查与实时成本反算、单一主档案裁剪（`compact-1p`/`deep-2p`/`dossier`/脱敏 MD）、Print+ATS 验收与复练调度 |

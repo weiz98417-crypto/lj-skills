@@ -38,7 +38,7 @@ EXCLUDE_DIRS = {"__pycache__", ".claude-plugin", ".git", ".DS_Store"}
 EXCLUDE_NAMES = {"PLAN-v2-upgrade.md", ".DS_Store"}
 EXCLUDE_SUFFIX = (".bak", ".tmp", ".pyc")
 PLUGIN_NAME = "lj-skills"
-VERSION_FALLBACK = "2.17.0"
+VERSION_FALLBACK = "2.18.0"
 
 HOOKS = {
     "qoder": {

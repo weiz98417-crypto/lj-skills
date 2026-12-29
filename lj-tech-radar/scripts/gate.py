@@ -420,10 +420,30 @@ def positional():
     return out
 
 
-USAGE = u"用法: gate.py prewrite|radar [路径] [--state-dir 目录]"
+USAGE = u"用法: gate.py prewrite|radar [路径] [--state-dir 目录]|lessons <record|query|list|activate|prune|promote>"
+
+
+def _run_lessons_cli(skill_name, argv):
+    import importlib.util
+    gk_path = gatekit_path()
+    l_path = os.path.join(os.path.dirname(gk_path), "lessons_store.py") if gk_path else None
+    if not l_path or not os.path.isfile(l_path):
+        write_utf8(sys.stderr, u"[gate.py lessons] 找不到 lessons_store.py\n")
+        sys.exit(2)
+    spec = importlib.util.spec_from_file_location("lj_lessons_store", l_path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    rest = list(argv)
+    if not rest:
+        rest = ["list", "--skill", skill_name]
+    elif rest[0] in ("record", "query", "list", "activate", "prune", "promote") and "--skill" not in rest:
+        rest = [rest[0], "--skill", skill_name] + rest[1:]
+    sys.exit(mod.main(rest))
 
 
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "lessons":
+        _run_lessons_cli(u"lj-tech-radar", sys.argv[2:])
     if GK is None:
         gatekit_missing_exit()
     args = positional()

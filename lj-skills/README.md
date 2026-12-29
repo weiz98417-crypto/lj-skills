@@ -1,10 +1,10 @@
-# lj-skills · AI 提效与落地技能套件 v2.17.0
+# lj-skills · AI 提效与落地技能套件 v2.18.0
 
 > 不知道自己行业该做什么 AI？先做诊断，再出方案，最后写一页纸给领导批——全在这套工具里。
 > 今天做到一半，明天 `/lj-restore` 接着做。
 > 用户求职：简历一条龙 + 面试教练,`/lj-career`。
 >
-> **现状 v2.17.0**：`lj-career-skill` 深度升级至 `2026-12-29` 标杆水准（新增 `tailor-resume` 单一主档案多视图裁剪、`deep-2p` 嵌套子项目与 `dossier` 深度代表作说明书 + `--redact` 脱敏 Markdown、`scan-project` Python AST/`.gitignore`/测试报告/`git` 实证扫描、`benchmark-numbers` 缺基线/分母检测 + 本地真实样本参照 + `stack-snapshot` 实时模型成本反算与逐数确认单、`project-deepdive.md` 分层深挖蓝图；延续 `resume_qa.py` Print + ATS 联合验收与 `357` 条原子/`1954` 个 `cite` 指针）· 按需本地落地铁证存档回源与单域名熔断退避 · SWR 后台无感自动保鲜（`auto_refresh.py` + `atoms-overlay.json`）· 内容级自动探活续期（`atoms_refresh.py`）· 动态价格底座（OpenRouter + LiteLLM + `llms.txt`）· `lj-proposal-skill` / `lj-product-skill` / `lj-efficiency-skill` / `lj-industry-skill` 全链路确定性工具。
+> **现状 v2.18.0**：`lj-tech-radar` 升级为独立选型工作台（10 槽位 `2026-12-29` 目录含 Agent 框架/统一模型与 MCP 网关/OTel GenAI 可观测 + `radar_cli.py` 提供 `compare` 缺数不造分矩阵、`cost-matrix` 混合路由与私有化拐点、`poc-kit` 一票否决 A4 PDF、`render-adr`、`export-handoff` + `gate.py lessons` 经验库）· `lj-career-skill` 深度升级（`tailor-resume` 单一主档案多视图、`deep-2p`/`dossier`/脱敏 MD、`scan-project` AST 扫仓、`benchmark-numbers` 实时成本反算与逐数确认单、`resume_qa.py` Print+ATS 验收与 `357` 条原子/`1954` 个 `cite` 指针）· SWR 后台无感自动保鲜 + 内容级自动探活续期 + 动态价格底座 + `lj-proposal-skill` / `lj-product-skill` / `lj-efficiency-skill` / `lj-industry-skill` 全链路确定性工具。
 
 ---
 

@@ -19,8 +19,8 @@ import sys
 import time
 
 SCHEMA_VERSION = "handoff-1"
-VALID_SOURCES = ("efficiency", "industry", "product", "career")
-VALID_TARGETS = ("proposal", "product", "industry", "efficiency", "career")
+VALID_SOURCES = ("efficiency", "industry", "product", "career", "radar")
+VALID_TARGETS = ("proposal", "product", "industry", "efficiency", "career", "radar")
 REQUIRED_KEYS = (
     "schema_version", "source_skill", "target_skill", "created_at",
     "customer_tier", "summary", "atom_ids", "radar_snapshot",

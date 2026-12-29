@@ -1,6 +1,6 @@
 {
   "schema": "stack-catalog-1",
-  "updated_at": "2026-12-28",
+  "updated_at": "2026-12-29",
   "ttl_days_default": 14,
   "slots": {
     "domestic_collab_portal": {
@@ -197,6 +197,159 @@
           "fit": "国内企业内部 HR/IT/客服帮助台快速落地，注重数据权限与 QA 拆分",
           "github": "labring/FastGPT",
           "official_url": "https://fastgpt.cn/"
+        },
+        {
+          "id": "lightrag",
+          "name": "LightRAG（轻量图增强增量检索）",
+          "ecosystem": "open_source",
+          "fit": "全局汇总与跨文档实体关联检索，支持低成本增量索引更新",
+          "github": "HKUDS/LightRAG",
+          "pypi": "lightrag-hku",
+          "protocols": ["rag", "graphrag"],
+          "self_hostable": true,
+          "official_url": "https://github.com/HKUDS/LightRAG"
+        },
+        {
+          "id": "pgvector",
+          "name": "pgvector（PostgreSQL 向量检索扩展）",
+          "ecosystem": "open_source",
+          "fit": "复用既有 PostgreSQL 关系库与事务，零新增组件的中小规模向量检索首选",
+          "github": "pgvector/pgvector",
+          "protocols": ["sql", "vector"],
+          "self_hostable": true,
+          "official_url": "https://github.com/pgvector/pgvector"
+        }
+      ]
+    },
+    "code_agent_frameworks": {
+      "label": "代码级 Agent 编排框架与 SDK",
+      "layer": "L3/L4/L5",
+      "selection_criteria": "强状态持久化与人工确认选 LangGraph；强类型约束选 PydanticAI；原生文件/Hooks Harness 选 Claude Agent SDK；关注 MCP/A2A 与 OTel 协议支持",
+      "items": [
+        {
+          "id": "langgraph",
+          "name": "LangGraph（有向图状态机与 Checkpointer）",
+          "ecosystem": "open_source",
+          "fit": "复杂分支、长周期持久化、中断恢复与人工确认门的生产级 Agent 编排底座",
+          "github": "langchain-ai/langgraph",
+          "pypi": "langgraph",
+          "llms_txt_url": "https://langchain-ai.github.io/langgraph/llms.txt",
+          "protocols": ["mcp", "otel", "checkpoint"],
+          "self_hostable": true,
+          "official_url": "https://www.langchain.com/langgraph"
+        },
+        {
+          "id": "claude-agent-sdk",
+          "name": "Claude Agent SDK（Anthropic 通用 Harness）",
+          "ecosystem": "hybrid",
+          "fit": "自带文件操作、终端执行、Subagent 隔离与 PreToolUse Hooks 的通用任务执行 SDK",
+          "github": "anthropics/claude-agent-sdk-python",
+          "pypi": "claude-agent-sdk",
+          "protocols": ["mcp", "skills", "hooks"],
+          "self_hostable": false,
+          "official_url": "https://docs.anthropic.com/"
+        },
+        {
+          "id": "openai-agents-sdk",
+          "name": "OpenAI Agents SDK（轻量 Handoff 与实时语音）",
+          "ecosystem": "open_source",
+          "fit": "多 Agent 显式交接（Handoff）、护栏与实时语音流式场景",
+          "github": "openai/openai-agents-python",
+          "pypi": "openai-agents",
+          "protocols": ["mcp", "handoff", "otel"],
+          "self_hostable": true,
+          "official_url": "https://openai.github.io/openai-agents-python/"
+        },
+        {
+          "id": "google-adk",
+          "name": "Google ADK（多语言企业 Agent 开发套件）",
+          "ecosystem": "open_source",
+          "fit": "多语言后端集成与 A2A 跨 Agent 协作，适合云原生与 GCP 生态团队",
+          "github": "google/adk-python",
+          "pypi": "google-adk",
+          "protocols": ["mcp", "a2a", "otel"],
+          "self_hostable": true,
+          "official_url": "https://google.github.io/adk-docs/"
+        },
+        {
+          "id": "pydantic-ai",
+          "name": "PydanticAI（强类型 Schema 轻量 Agent 框架）",
+          "ecosystem": "open_source",
+          "fit": "强调结构化输出校验、依赖注入与无复杂图负担的后端业务集成",
+          "github": "pydantic/pydantic-ai",
+          "pypi": "pydantic-ai",
+          "llms_txt_url": "https://ai.pydantic.dev/llms.txt",
+          "protocols": ["mcp", "otel", "typed-schema"],
+          "self_hostable": true,
+          "official_url": "https://ai.pydantic.dev/"
+        }
+      ]
+    },
+    "ai_mcp_gateway": {
+      "label": "统一模型路由与 MCP 安全网关",
+      "layer": "L4/L5",
+      "selection_criteria": "多模型与多部门共用时必须收口到网关：统一鉴权、前缀缓存、配额分摊、限流降级与 MCP 白名单审计",
+      "items": [
+        {
+          "id": "litellm-proxy",
+          "name": "LiteLLM Proxy（统一 OpenAI 兼容多模型网关）",
+          "ecosystem": "open_source",
+          "fit": "快慢模型路由、虚拟 Key 预算限额、故障回退与 OTel 上报",
+          "github": "BerriAI/litellm",
+          "pypi": "litellm",
+          "protocols": ["openai-compat", "mcp", "otel", "routing"],
+          "self_hostable": true,
+          "official_url": "https://docs.litellm.ai/"
+        },
+        {
+          "id": "higress-ai-gateway",
+          "name": "Higress AI Gateway（国产开源云原生 AI 网关）",
+          "ecosystem": "open_source",
+          "fit": "国内企业与信创 K8s 环境的流量治理、语义缓存、RBAC 与 MCP 统一托管",
+          "github": "alibaba/higress",
+          "protocols": ["openai-compat", "mcp", "xinchuang", "rbac"],
+          "self_hostable": true,
+          "official_url": "https://higress.cn/"
+        }
+      ]
+    },
+    "ai_eval_observability": {
+      "label": "AI Eval 回归与无锁定可观测（OTel GenAI）",
+      "layer": "L3/L4/L5",
+      "selection_criteria": "生产可观测优先兼容 OpenTelemetry GenAI 语义规范（防 Trace 锁定），离线回归与红队测试并入 CI 门禁",
+      "items": [
+        {
+          "id": "langfuse",
+          "name": "Langfuse（开源自托管 LLM 观测与评测平台）",
+          "ecosystem": "open_source",
+          "fit": "嵌套 Trace、Prompt 版本管理、数据集与 LLM-as-Judge 评分回溯",
+          "github": "langfuse/langfuse",
+          "pypi": "langfuse",
+          "llms_txt_url": "https://langfuse.com/llms.txt",
+          "protocols": ["otel", "eval", "trace"],
+          "self_hostable": true,
+          "official_url": "https://langfuse.com/"
+        },
+        {
+          "id": "promptfoo",
+          "name": "Promptfoo（CI/CD 回归与红队安全评测工具）",
+          "ecosystem": "open_source",
+          "fit": "本地/CI 自动化 Prompt 对比、模型切换回归与提示词注入红队压测",
+          "github": "promptfoo/promptfoo",
+          "npm": "promptfoo",
+          "protocols": ["ci-eval", "red-team"],
+          "self_hostable": true,
+          "official_url": "https://www.promptfoo.dev/"
+        },
+        {
+          "id": "otel-genai",
+          "name": "OpenTelemetry GenAI（vendor-neutral 语义规范）",
+          "ecosystem": "open_source",
+          "fit": "gen_ai.* 标准属性与 OTLP 上报基线，避免可观测数据被单一 SaaS 绑定",
+          "github": "open-telemetry/semantic-conventions",
+          "protocols": ["otel", "otlp", "vendor-neutral"],
+          "self_hostable": true,
+          "official_url": "https://opentelemetry.io/docs/specs/semconv/gen-ai/"
         }
       ]
     },

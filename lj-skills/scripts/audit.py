@@ -356,6 +356,8 @@ def build(args):
                         min_coverage=10, note="多宿主资产编译、中文 slug 防碰撞与 ROI 换算"))
     checks.append(Check("动态技术栈同步自检", [py, "lj-tech-radar/scripts/stack_sync.py", "--selfcheck"],
                         min_coverage=22, note="运行态快照分离、OpenRouter+LiteLLM 降级、llms.txt 探测与权威摘要解析"))
+    checks.append(Check("radar_cli 选型自检", [py, "lj-tech-radar/scripts/radar_cli.py", "--selfcheck"],
+                        min_coverage=18, note="加权决策矩阵缺数不造分、多模型混合路由与盈亏平衡、POC 一票否决卡、ADR 生成与 handoff-1 导出"))
     checks.append(Check("radar 数据源离线自检", [py, "lj-tech-radar/scripts/data_sources.py", "selfcheck", "--offline"],
                         min_coverage=12, note="出处守卫、未接线渲染器与 scoped npm 编码"))
     checks.append(Check("eval 体系自洽", [py, "lj-skills/scripts/eval_consistency.py"],
