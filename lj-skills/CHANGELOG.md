@@ -1,5 +1,23 @@
 # lj-skills 更新日志
 
+## v2.17.0（2026-12-29）
+
+将 `lj-career-skill` 升级到 `2026-12-29` 标杆简历与工程实证水准：支持单一主档案多视图裁剪、嵌套多页深度简历与完整代表作说明书、Python AST 仓库实证扫描，以及数字真实性核查与实时模型成本反算。
+
+### 改动
+
+- **多体裁与嵌套深度渲染（`career_cli.py`、`resume_qa.py`）**：
+  - `render-resume` 新增 `--profile auto|compact-1p|deep-2p`、`--export-md` 与 `--redact`（姓名/手机/邮箱自动遮蔽）；原生支持 `core_strengths`、`experience[].overview`、嵌套 `subprojects[]`（背景、分模块编号核心工作、结果）与 `skills_grouped`，账本门禁递归校验嵌套 `claim_id`；
+  - `render-portfolio` 新增 `--mode card|dossier` 与 `--export-md`，`dossier` 模式输出背景、目标、周期、规模、核心成果、分域工作拆解、项目结果与产品价值；
+  - `resume_qa.py` 新增 `--profile compact-1p|deep-2p|dossier`（默认上限 `1/3/4` 页，显式 `--max-pages` 优先），自检扩至 `13` 项。
+- **单一主档案按 JD 自动裁剪（`career_cli.py tailor-resume`）**：
+  - 按目标 JD 词典确定性打分排序核心优势、子项目与独立项目，一键同步导出裁剪 JSON、HTML、PDF 与可选脱敏 Markdown。
+- **AST 与 `.gitignore` 感知的项目实证扫描（`career_cli.py scan-project`）**：
+  - 使用 Python `ast` 精准统计测试函数、路由与工具装饰器（跳过注释伪测试），支持 `.gitignore` 过滤、JS/TS 去注释测试计数、ADR/OpenSpec 统计、依赖栈识别、JUnit XML/JSON 测试报告解析与 `git log`/`shortlog` 周期归属；支持 `--write-claims` 幂等导入 `待确认` 条目。
+- **2026 数字真实性核查与实时成本反算（`career_cli.py benchmark-numbers`）**：
+  - 检测缺失基线/前后对比或分母/样本量的孤立数字并产出逐数确认单；联动 `atoms_query.py` 返回本地已核验真实样本参照（标记 `external_reference_only`，禁止自动标 `已确认`）；联动 `stack-snapshot.json` 实时单价反算月度 USD/CNY 成本，支持业务基数透明反推与合理性预警；`career_cli` 自检扩至 `27` 项。
+- **按需深挖蓝图与文档同步**：新增 `lj-career-skill/references/project-deepdive.md`（按项目类型拆解的工程分层清单、浅/标杆描写对照与数字确认协议），更新 `SKILL.md`、`resume-guide.md`、`resume-make.md`、`commands/lj-career.md`、`audit.py` 与 `README.md`。
+
 ## v2.16.0（2026-12-29）
 
 全面升级 `lj-career-skill`：新增确定性求职工作台 `career_cli.py`、将 `resume_qa.py` 扩展为 Print + ATS 联合验收，并补齐 2026 Q4 岗位考纲与追问链。

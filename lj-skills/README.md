@@ -1,10 +1,10 @@
-# lj-skills · AI 提效与落地技能套件 v2.16.0
+# lj-skills · AI 提效与落地技能套件 v2.17.0
 
 > 不知道自己行业该做什么 AI？先做诊断，再出方案，最后写一页纸给领导批——全在这套工具里。
 > 今天做到一半，明天 `/lj-restore` 接着做。
 > 用户求职：简历一条龙 + 面试教练,`/lj-career`。
 >
-> **现状 v2.16.0**：`lj-career-skill` 全面升级（`career_cli.py` 确定性工作台支持 `jd-audit` / 账本门禁 `render-resume` / `import-handoff` / `render-portfolio` 单页作品集卡 / `render-battlecard` 战前作战卡；`resume_qa.py` 升级为 Print + ATS 联合验收，含双档字号、演示残留拦截、行级 bbox 阅读流检测与 `--jd` 终稿覆盖；2026 Q4 考纲纯追加补盲并同步 `357` 条原子、`1954` 个 `cite` 指针）· 按需本地落地铁证存档回源（`grounding.py --hydrate` 与 `--active-only`）+ 单域名故障熔断与 7 天退避 + SWR 后台无感自动保鲜（`auto_refresh.py` + `atoms-overlay.json`）· 内容级自动探活续期引擎（`atoms_refresh.py`）· 动态价格底座与快慢变量分家（OpenRouter + LiteLLM + `llms.txt`）· `lj-proposal-skill` 投委会与央国企双线评审引擎 · `lj-product-skill` Spec-Driven 双模引擎 · `lj-efficiency-skill` 多宿主资产编译器 · `lj-industry-skill` 快慢双轨与 R0–R3 治理验收包。
+> **现状 v2.17.0**：`lj-career-skill` 深度升级至 `2026-12-29` 标杆水准（新增 `tailor-resume` 单一主档案多视图裁剪、`deep-2p` 嵌套子项目与 `dossier` 深度代表作说明书 + `--redact` 脱敏 Markdown、`scan-project` Python AST/`.gitignore`/测试报告/`git` 实证扫描、`benchmark-numbers` 缺基线/分母检测 + 本地真实样本参照 + `stack-snapshot` 实时模型成本反算与逐数确认单、`project-deepdive.md` 分层深挖蓝图；延续 `resume_qa.py` Print + ATS 联合验收与 `357` 条原子/`1954` 个 `cite` 指针）· 按需本地落地铁证存档回源与单域名熔断退避 · SWR 后台无感自动保鲜（`auto_refresh.py` + `atoms-overlay.json`）· 内容级自动探活续期（`atoms_refresh.py`）· 动态价格底座（OpenRouter + LiteLLM + `llms.txt`）· `lj-proposal-skill` / `lj-product-skill` / `lj-efficiency-skill` / `lj-industry-skill` 全链路确定性工具。
 
 ---
 

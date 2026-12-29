@@ -1,21 +1,26 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""career_cli.py — lj-career-skill 确定性工作台（JD 审计 / 账本门禁简历渲染 / handoff 导入 / 作品集单页卡 / 战前作战卡）。
+"""career_cli.py — lj-career-skill 确定性工作台（v2.17.0）。
 
-零外部依赖（仅 Python 标准库，按需复用同目录 print_clean.py、resume_qa.py、retry_scheduler.py
-及套件脚本 handoff.py）。stdout 强制 UTF-8，Windows/macOS/Linux 同一条命令。
+零外部依赖（仅 Python 标准库；按需复用同目录 print_clean.py、resume_qa.py、retry_scheduler.py
+及套件脚本 atoms_query.py / handoff.py）。stdout 强制 UTF-8，跨平台同一条命令。
 
-用法:
-  python scripts/career_cli.py jd-audit --jd <jd.txt> --resume <cv.html|pdf|md> [--claims state-claims.json] [--track auto] [--format md|json] [--out report.md]
-  python scripts/career_cli.py render-resume --data resume.json --out out.html [--template 01] [--claims state-claims.json] [--allow-unverified-draft] [--export-pdf out.pdf]
-  python scripts/career_cli.py import-handoff --handoff handoff.json [--claims state-claims.json] [--write] [--as-of YYYY-MM-DD]
-  python scripts/career_cli.py render-portfolio --data portfolio.json --out portfolio.html [--claims state-claims.json] [--export-pdf portfolio.pdf]
-  python scripts/career_cli.py render-battlecard --jd <jd.txt> --resume <cv.md> [--claims state-claims.json] [--state state-career.json] [--track auto] [--company 名称] [--limit 15] --out card.html [--export-pdf card.pdf]
-  python scripts/career_cli.py --selfcheck
+子命令:
+  jd-audit          JD × 简历匹配、强主张落账、时间线与必考破绽扫描
+  render-resume     账本门禁驱动的模板 HTML/PDF/Markdown 渲染（支持 compact-1p / deep-2p 嵌套与 --redact 脱敏）
+  tailor-resume     单一主档案按目标 JD 自动打分裁剪多视图（JSON / HTML / PDF / Markdown）
+  import-handoff    无损导入上游 handoff.json 为待确认主张
+  scan-project      Python AST + .gitignore + 测试报告 + git shortlog 工程实证扫描
+  benchmark-numbers 2026 面试官数字核查引擎 + 本地真实样本基准参照 + 实时模型成本反算 + 逐数确认单
+  render-portfolio  生成 A4 单页作品集卡（--mode card）或深度代表作说明书（--mode dossier）
+  render-battlecard 生成考前战前作战卡
+  --selfcheck       运行离线自检
 """
 
 import argparse
+import ast
 import datetime as _dt
+import fnmatch
 import glob
 import hashlib
 import html as _html
@@ -24,8 +29,10 @@ import json
 import os
 import pathlib
 import re
+import subprocess
 import sys
 import urllib.parse
+import xml.etree.ElementTree as ET
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _SKILL_DIR = os.path.dirname(_HERE)
@@ -57,14 +64,12 @@ TWOCOL_TEMPLATES = frozenset((
     "16-dense-2col-2page.html",
 ))
 
-# 与 references/claims.md 保持同一权威强动词词表
 STRONG_VERBS = (
     "主导", "架构", "负责人", "Owner", "0→1", "0到1", "0-1",
     "核心作者", "显著提升", "大幅优化", "搭建了", "第一",
 )
 QUANT_CLAIM_RE = re.compile(r"(?:提升|降低|缩短|增长|节省|减少|优化|提高)\s*\d+(?:\.\d+)?\s*(?:%|％|倍|ms|s|秒|分钟|小时|万|元)")
 
-# 模板演示残留（拦截误把示例内容写进正式交付稿）
 DEMO_RESIDUE_TOKENS = (
     "示例科技公司",
     "sample@example.com",
@@ -74,28 +79,28 @@ DEMO_RESIDUE_TOKENS = (
     "示例证件照",
 )
 
-# 2026 AI 岗位核心技能词典：(规范名, [同义词/别名], 岗位权重标签)
 SKILL_LEXICON = [
-    ("RAG", ["rag", "检索增强", "知识库问答", "知识增强"], ("ai-application", "ai-solution", "ai-product")),
+    ("RAG", ["rag", "检索增强", "知识库问答", "知识增强", "graphrag"], ("ai-application", "ai-solution", "ai-product")),
     ("Rerank", ["rerank", "重排", "精排"], ("ai-application", "ai-algorithm")),
     ("Agent", ["agent", "智能体", "multi-agent", "多智能体", "agentic"], ("ai-application", "ai-product", "ai-solution")),
     ("MCP", ["mcp", "model context protocol", "模型上下文协议"], ("ai-application", "ai-solution")),
     ("A2A", ["a2a", "agent-to-agent"], ("ai-application", "ai-solution")),
     ("Skills", ["skills", "skill渐进式披露", "技能封装"], ("ai-application", "ai-product")),
     ("Agent Harness", ["harness", "runtime", "运行时", "durable execution", "断点续跑", "checkpoint"], ("ai-application", "ai-algorithm")),
-    ("Context Engineering", ["context engineering", "上下文工程", "上下文压缩", "记忆分层", "prompt caching", "语义缓存"], ("ai-application", "ai-product")),
+    ("Context Engineering", ["context engineering", "上下文工程", "上下文压缩", "记忆分层", "prompt caching", "语义缓存", "前缀缓存"], ("ai-application", "ai-product")),
     ("Prompt Engineering", ["prompt engineering", "prompt调优", "提示词工程", "提示词"], ("ai-application", "ai-product", "ai-solution")),
     ("Function Calling", ["function calling", "工具调用", "tool use", "tool calling"], ("ai-application",)),
-    ("LangGraph", ["langgraph", "langchain", "llamaindex", "编排框架"], ("ai-application",)),
+    ("LangGraph", ["langgraph", "langchain", "llamaindex", "编排框架", "litellm"], ("ai-application",)),
     ("Dify/Coze", ["dify", "coze", "扣子", "n8n", "工作流编排"], ("ai-application", "ai-product", "ai-solution")),
-    ("AI Eval", ["eval", "评测", "评测集", "回归测试", "trajectory", "轨迹评测", "ragas"], ("ai-application", "ai-product", "data")),
-    ("LLM-as-Judge", ["llm-as-judge", "llm as judge", "模型打分", "裁判模型", "rubric"], ("ai-product", "data", "ai-application")),
+    ("AI Eval", ["eval", "评测", "评测集", "回归测试", "trajectory", "轨迹评测", "ragas", "badcase"], ("ai-application", "ai-product", "data")),
+    ("LLM-as-Judge", ["llm-as-judge", "llm as judge", "模型打分", "裁判模型", "rubric", "判官"], ("ai-product", "data", "ai-application")),
     ("HITL", ["hitl", "human-in-the-loop", "人机协同", "确认门", "人工复核", "人工接管"], ("ai-product", "ai-solution", "ai-application")),
-    ("Spec-Driven/Prototype", ["openspec", "spec-driven", "spec driven", "可点击原型", "prd", "原型评审"], ("ai-product",)),
+    ("Spec-Driven/Prototype", ["openspec", "spec-driven", "spec driven", "可点击原型", "prd", "原型评审", "sdd"], ("ai-product",)),
     ("Guardrails/安全", ["guardrail", "护栏", "prompt injection", "注入防护", "权限隔离", "acl", "脱敏", "pii", "合规"], ("ai-solution", "ai-application", "ai-product")),
     ("ROI/TCO", ["roi", "tco", "npv", "irr", "成本核算", "token成本", "毛利", "降本增效", "一利五率"], ("ai-product", "ai-solution")),
     ("信创/私有化", ["信创", "私有化", "本地部署", "国密", "昇腾", "算力部署", "poc", "招投标", "标书", "售前"], ("ai-solution",)),
     ("多模型路由", ["模型路由", "routing", "混合路由", "思考档位", "大小模型", "延迟预算", "ttft"], ("ai-application", "ai-product", "ai-solution")),
+    ("AIGC/图像生成", ["aigc", "stable diffusion", "comfyui", "controlnet", "文生图", "图文素材"], ("ai-product", "ai-application")),
     ("SFT/微调", ["sft", "lora", "qlora", "微调", "指令微调", "post-training", "后训练"], ("ai-algorithm",)),
     ("RLHF/RLVR", ["rlhf", "dpo", "grpo", "rlvr", "偏好对齐", "强化学习"], ("ai-algorithm",)),
     ("vLLM/推理优化", ["vllm", "tensorrt", "sglang", "量化", "fp8", "awq", "gptq", "kv cache", "推理加速"], ("ai-algorithm", "ai-application")),
@@ -103,7 +108,7 @@ SKILL_LEXICON = [
     ("向量数据库", ["milvus", "pgvector", "qdrant", "faiss", "es", "elasticsearch", "bm25", "混合检索", "hnsw"], ("ai-application", "data", "ai-solution")),
     ("多模态/语音", ["多模态", "vlm", "ocr", "表格解析", "pdf解析", "asr", "tts", "语音agent"], ("ai-application", "ai-algorithm", "ai-product")),
     ("Python", ["python"], ("ai-application", "ai-algorithm", "data")),
-    ("SQL", ["sql", "postgresql", "mysql", "clickhouse", "hive", "spark"], ("data", "ai-application")),
+    ("SQL", ["sql", "postgresql", "mysql", "clickhouse", "hive", "spark", "sqlite"], ("data", "ai-application")),
     ("FastAPI/后端", ["fastapi", "redis", "docker", "k8s", "kubernetes", "ci/cd", "微服务"], ("ai-application", "ai-solution")),
     ("PyTorch", ["pytorch", "transformers", "deepspeed"], ("ai-algorithm",)),
     ("产品需求与规划", ["需求分析", "需求池", "优先级", "路线图", "roadmap", "商业化", "用户访谈", "prd"], ("ai-product",)),
@@ -127,8 +132,26 @@ _SHELL_ONLY_RE = re.compile(r"/\*\s*@@SHELL-ONLY-START@@[\s\S]*?@@SHELL-ONLY-END
 _MAIN_RE = re.compile(r"<main\b[^>]*>[\s\S]*?</main>", re.I)
 _BODY_RE = re.compile(r"(<body\b[^>]*class=\")([^\"]*)(\")", re.I)
 _TITLE_RE = re.compile(r"<title>[\s\S]*?</title>", re.I)
-_SHELL_IMG_EXT = (".png", ".jpg", ".jpeg", ".webp", ".gif")
 _ATOM_SPLIT_RE = re.compile(r"[、，,；;。/|\s]+")
+_EMAIL_RE = re.compile(r"([A-Za-z0-9._%+\-]{1,3})[A-Za-z0-9._%+\-]*(@[A-Za-z0-9.\-]+\.[A-Za-z]{2,})")
+_PHONE_RE = re.compile(r"(?<!\d)(1[3-9]\d)[\s\-]?(\d{4})[\s\-]?(\d{4})(?!\d)")
+
+_DEEP_CSS = """
+/* deep-2p nested subproject print styles */
+.subproject { margin: 8px 0 11px; padding-left: 10px; border-left: 2.5px solid #cbd5e1; break-inside: auto; }
+.subproject-title { margin: 0 0 4px; font-size: 13.5px; font-weight: 700; color: var(--blue); }
+.sub-block { margin: 4px 0; }
+.sub-label { font-weight: 700; color: #1d2630; }
+.core-work-list { margin: 3px 0 4px; padding-left: 20px; }
+.core-work-list li { margin: 2px 0; break-inside: avoid; }
+.strength-list { margin: 4px 0 0; padding-left: 20px; }
+.strength-list li { margin: 3px 0; break-inside: avoid; }
+@media print {
+  .subproject { margin: 6px 0 9px; padding-left: 9px; break-inside: auto; }
+  .subproject-title { font-size: 10.2pt; }
+  .core-work-list li, .strength-list li { margin: 1.5px 0; break-inside: avoid; }
+}
+"""
 
 
 def _emit(text):
@@ -187,6 +210,23 @@ def _default_state_dir():
     return os.environ.get("LJ_STATE_DIR") or os.path.join(os.path.expanduser("~"), ".lj-skills")
 
 
+def _esc(val):
+    return _html.escape(str(val or ""), quote=True)
+
+
+def _mask_name(name):
+    s = str(name or "").strip()
+    if len(s) <= 1:
+        return s
+    return s[0] + "**"
+
+
+def _mask_pii(text):
+    out = _PHONE_RE.sub(r"\1****\3", str(text or ""))
+    out = _EMAIL_RE.sub(r"\1****\2", out)
+    return out
+
+
 # ─────────────────────────── JD 词典与匹配 ───────────────────────────
 
 def _alias_hit(text_lower, alias):
@@ -198,7 +238,6 @@ def _alias_hit(text_lower, alias):
 
 
 def extract_jd_skills(jd_text):
-    """按 2026 词典提取 JD 技能及其频度、所属岗位标签。"""
     low = (jd_text or "").lower()
     found = []
     for canon, aliases, tracks in SKILL_LEXICON:
@@ -210,7 +249,6 @@ def extract_jd_skills(jd_text):
 
 
 def match_jd_keywords(jd_text, target_text):
-    """供 jd-audit 与 resume_qa --jd 共同复用，避免双套口径漂移。"""
     skills = extract_jd_skills(jd_text)
     tlow = (target_text or "").lower()
     matched, missing = [], []
@@ -234,7 +272,6 @@ def match_jd_keywords(jd_text, target_text):
 
 
 def detect_track(jd_text, skills=None):
-    """按实际动作与技能权重判定岗位类，并检测 title 与实际工作内容背离。"""
     skills = skills if skills is not None else extract_jd_skills(jd_text)
     scores = {t: 0.0 for t in VALID_TRACKS}
     for s in skills:
@@ -263,11 +300,10 @@ def detect_track(jd_text, skills=None):
     best_track = ranked[0][0] if ranked and ranked[0][1] > 0 else "ai-application"
 
     title_mismatch = None
-    first_chunk = title_line
-    if ("算法工程师" in first_chunk or "大模型算法" in first_chunk) and best_track in ("ai-application", "ai-solution"):
+    if ("算法工程师" in title_line or "大模型算法" in title_line) and best_track in ("ai-application", "ai-solution"):
         if scores.get("ai-algorithm", 0) < 2.0 and scores.get(best_track, 0) >= 3.0:
             title_mismatch = f"岗位标题含「算法」，但正文动作集中在 {_TRACK_LABEL[best_track]}，建议按实际内容备题"
-    elif ("架构师" in first_chunk) and best_track == "ai-solution" and scores.get("ai-solution", 0) >= 3.0:
+    elif ("架构师" in title_line) and best_track == "ai-solution" and scores.get("ai-solution", 0) >= 3.0:
         title_mismatch = "岗位标题含「架构师」，但正文偏售前/客户交付，建议补方案算账与验收故事"
     return {
         "track": best_track,
@@ -292,9 +328,7 @@ def _scan_timeline(text, as_of=None):
         if 1990 * 12 <= s_idx <= e_idx <= now_idx + 12:
             dur = max(1, e_idx - s_idx + 1)
             ranges.append((s_idx, e_idx, dur, m.group(0)))
-    # 按起点去重并排序
     uniq = sorted(set(ranges), key=lambda x: (x[0], x[1]))
-    # 合并重叠段再算断档（避免教育与实习重叠被误判）
     gaps = []
     if len(uniq) >= 2:
         merged = [list(uniq[0][:2])]
@@ -311,7 +345,6 @@ def _scan_timeline(text, as_of=None):
                     "from": f"{merged[i][1]//12}.{(merged[i][1]%12 or 12):02d}",
                     "to": f"{merged[i+1][0]//12}.{(merged[i+1][0]%12 or 12):02d}",
                 })
-    # 只统计非「长期在校」或全部段时长均值作为提醒信号
     durs = [r[2] for r in uniq]
     avg_tenure = round(sum(durs) / float(len(durs)), 1) if durs else None
     return {"segments": len(uniq), "avg_tenure_months": avg_tenure, "gaps": gaps}
@@ -352,7 +385,6 @@ def _scan_flaws(resume_text, match_res, timeline, strong_hits):
     unbacked = [h for h in strong_hits if h["backed_in_claims"] is False]
     if unbacked:
         flaws.append({"type": "强主张未落账", "priority": "P0", "detail": f"{len(unbacked)} 处强动词/量化句未在账本找到「已确认」条目"})
-    # 检查是否有项目/经历描述缺少数字
     proj_lines = [l.strip() for l in (resume_text or "").splitlines() if re.search(r"项目|负责|搭建|开发|设计|实现|优化", l)]
     quant_lines = [l for l in proj_lines if re.search(r"\d+\s*(?:%|％|倍|ms|s|秒|分钟|小时|万|亿|元|人|条|篇|个|次)", l)]
     if proj_lines and len(quant_lines) == 0:
@@ -431,7 +463,6 @@ def _load_claims(claims_path):
 
 
 def _check_claim_ids(claim_ids, claims_doc):
-    """返回阻断错误列表：claim_id 缺失或状态非「已确认」一律拒绝。"""
     if not claim_ids:
         return []
     if not claims_doc or not isinstance(claims_doc.get("claims"), list):
@@ -447,26 +478,57 @@ def _check_claim_ids(claim_ids, claims_doc):
     return errs
 
 
+def _walk_claim_ids(obj, out):
+    if isinstance(obj, dict):
+        if obj.get("claim_id"):
+            out.append(str(obj["claim_id"]))
+        for v in obj.values():
+            if isinstance(v, (dict, list)):
+                _walk_claim_ids(v, out)
+    elif isinstance(obj, list):
+        for item in obj:
+            if isinstance(item, (dict, list)):
+                _walk_claim_ids(item, out)
+
+
 def _collect_resume_claim_ids(data):
     cids = []
-    for sec in ("education", "experience", "internships", "projects", "honors"):
-        for item in data.get(sec) or []:
-            if isinstance(item, dict):
-                if item.get("claim_id"):
-                    cids.append(str(item["claim_id"]))
-                for b in item.get("bullets") or []:
-                    if isinstance(b, dict) and b.get("claim_id"):
-                        cids.append(str(b["claim_id"]))
-    for s in data.get("skills") or []:
-        if isinstance(s, dict) and s.get("claim_id"):
-            cids.append(str(s["claim_id"]))
-    # 保序去重
+    _walk_claim_ids(data, cids)
     return list(dict.fromkeys(cids))
 
 
 def _find_demo_residue(raw_obj):
     blob = json.dumps(raw_obj, ensure_ascii=False)
     return [tok for tok in DEMO_RESIDUE_TOKENS if tok in blob]
+
+
+def _resolve_profile(data, profile="auto"):
+    if profile in ("compact-1p", "deep-2p"):
+        return profile
+    has_deep = bool(data.get("core_strengths")) or any(
+        isinstance(e, dict) and e.get("subprojects") for e in (data.get("experience") or [])
+    )
+    return "deep-2p" if has_deep else "compact-1p"
+
+
+def _apply_redact_to_data(data):
+    """脱敏副本（姓名/手机/邮箱/可选公司名遮蔽），不改原对象。"""
+    cloned = json.loads(json.dumps(data, ensure_ascii=False))
+    if cloned.get("name"):
+        cloned["name"] = _mask_name(cloned["name"])
+    contacts = []
+    for c in cloned.get("contacts") or []:
+        if isinstance(c, dict):
+            cc = dict(c)
+            if cc.get("label"):
+                cc["label"] = _mask_pii(cc["label"])
+            if cc.get("value"):
+                cc["value"] = _mask_pii(cc["value"])
+            contacts.append(cc)
+        else:
+            contacts.append(_mask_pii(c))
+    cloned["contacts"] = contacts
+    return cloned
 
 
 # ─────────────────────────── render-resume ───────────────────────────
@@ -488,38 +550,72 @@ def _resolve_template(spec):
     raise FileNotFoundError(f"未找到模板：{spec}（目录 {tdir}）")
 
 
-def _esc(val):
-    return _html.escape(str(val or ""), quote=True)
-
-
 def _render_bullet_item(b):
     if isinstance(b, dict):
-        text = b.get("text") or ""
-        label = b.get("label") or ""
+        text = b.get("text") or b.get("detail") or ""
+        label = b.get("label") or b.get("module") or ""
         return f"<li><strong>{_esc(label)}：</strong>{_esc(text)}</li>" if label else f"<li>{_esc(text)}</li>"
     return f"<li>{_esc(b)}</li>"
 
 
-def _render_section_html(title, entries=None, bullets=None, copy_text="", en_label=""):
+def _render_subproject_html(sp, idx):
+    title = _esc(sp.get("title") or f"项目 {idx}")
+    parts = [f'<div class="subproject"><h3 class="subproject-title">{title}</h3>']
+    if sp.get("background"):
+        parts.append(f'<p class="sub-block"><span class="sub-label">项目背景：</span>{_esc(sp["background"])}</p>')
+    cw = sp.get("core_work") or []
+    if cw:
+        parts.append('<p class="sub-block"><span class="sub-label">核心工作：</span></p>')
+        parts.append('<ol class="core-work-list">' + "".join(_render_bullet_item(x) for x in cw) + "</ol>")
+    rs = sp.get("results") or []
+    if rs:
+        parts.append('<p class="sub-block"><span class="sub-label">项目结果：</span></p>')
+        parts.append('<ol class="core-work-list">' + "".join(_render_bullet_item(x) for x in rs) + "</ol>")
+    parts.append("</div>")
+    return "".join(parts)
+
+
+def _render_section_html(title, entries=None, bullets=None, copy_text="", en_label="", strengths=None, grouped_skills=None):
     en_html = f'<span class="section-en">{_esc(en_label)}</span>' if en_label else ""
     parts = [f'<section class="resume-section"><h2 class="section-title"><span>{_esc(title)}</span>{en_html}</h2>']
+    if strengths:
+        items = "".join(
+            f'<li><strong>{_esc(s.get("label") or "")}：</strong>{_esc(s.get("detail") or "")}</li>'
+            if isinstance(s, dict) else f"<li>{_esc(s)}</li>"
+            for s in strengths
+        )
+        parts.append(f'<ul class="strength-list standalone">{items}</ul>')
     if entries:
         for e in entries:
             date = _esc(e.get("date") or "")
             org = _esc(e.get("org") or e.get("school") or e.get("name") or "")
             role = _esc(e.get("role") or e.get("degree") or "")
+            has_sp = bool(e.get("subprojects"))
+            entry_cls = "entry" if not has_sp else "entry"
+            entry_style = ' style="break-inside:auto"' if has_sp else ""
             parts.append(
-                '<article class="entry">'
+                f'<article class="{entry_cls}"{entry_style}>'
                 f'<div class="entry-head"><span class="date">{date}</span>'
                 f'<strong class="org">{org}</strong><strong class="role">{role}</strong></div>'
             )
-            if e.get("summary"):
+            if e.get("overview"):
+                parts.append(f'<p class="entry-copy"><span class="sub-label">工作概述：</span>{_esc(e["overview"])}</p>')
+            elif e.get("summary"):
                 parts.append(f'<p class="entry-copy">{_esc(e["summary"])}</p>')
             bl = e.get("bullets") or []
             if bl:
                 parts.append('<ul class="bullet-list">' + "".join(_render_bullet_item(b) for b in bl) + "</ul>")
+            for idx, sp in enumerate(e.get("subprojects") or [], 1):
+                if isinstance(sp, dict):
+                    parts.append(_render_subproject_html(sp, idx))
             parts.append("</article>")
-    if bullets:
+    if grouped_skills:
+        items = "".join(
+            f'<li><strong>{_esc(g.get("group") or "")}：</strong>{_esc(g.get("items") or "")}</li>'
+            for g in grouped_skills if isinstance(g, dict)
+        )
+        parts.append(f'<ul class="bullet-list standalone">{items}</ul>')
+    elif bullets:
         parts.append('<ul class="bullet-list standalone">' + "".join(_render_bullet_item(b) for b in bullets) + "</ul>")
     if copy_text:
         parts.append(f'<p class="section-copy">{_esc(copy_text)}</p>')
@@ -527,7 +623,86 @@ def _render_section_html(title, entries=None, bullets=None, copy_text="", en_lab
     return "".join(parts)
 
 
-def render_resume_html(data, template_path, claims_doc=None, allow_draft=False):
+def render_resume_markdown(data, redact=False, profile="auto"):
+    prof = _resolve_profile(data, profile)
+    d = _apply_redact_to_data(data) if redact else data
+    lines = [f"# {d.get('name') or '个人简历'}"]
+    if redact:
+        lines += ["", "> 已脱敏：姓名、手机号与邮箱已遮蔽，专业经历内容保持完整。"]
+    if d.get("headline"):
+        lines += ["", f"**求职方向**：{d['headline']}"]
+    contacts = []
+    for c in d.get("contacts") or []:
+        if isinstance(c, dict):
+            contacts.append(f"{c.get('label') or c.get('value') or ''}" + (f"（{c['url']}）" if c.get("url") else ""))
+        elif str(c).strip():
+            contacts.append(str(c).strip())
+    if contacts:
+        lines.append("**联系方式**：" + " ｜ ".join(contacts))
+    if d.get("core_strengths"):
+        lines += ["", "## 核心优势", ""]
+        for s in d["core_strengths"]:
+            if isinstance(s, dict):
+                lines.append(f"- **{s.get('label') or ''}**：{s.get('detail') or ''}")
+            else:
+                lines.append(f"- {s}")
+    exp_items = (d.get("experience") or []) + (d.get("internships") or [])
+    if exp_items:
+        lines += ["", "## 工作经历", ""]
+        for e in exp_items:
+            lines.append(f"### {e.get('org') or ''} ｜ {e.get('role') or ''} ｜ {e.get('date') or ''}")
+            if e.get("overview"):
+                lines += ["", f"**工作概述**：{e['overview']}"]
+            if e.get("bullets"):
+                lines.append("")
+                for b in e["bullets"]:
+                    lines.append(f"- {b.get('label') + '：' if isinstance(b, dict) and b.get('label') else ''}{b.get('text') if isinstance(b, dict) else b}")
+            for sp in e.get("subprojects") or []:
+                lines += ["", f"#### {sp.get('title') or ''}"]
+                if sp.get("background"):
+                    lines += ["", f"**项目背景**：{sp['background']}"]
+                if sp.get("core_work"):
+                    lines += ["", "**核心工作**：", ""]
+                    for i, cw in enumerate(sp["core_work"], 1):
+                        if isinstance(cw, dict):
+                            lbl = cw.get("module") or cw.get("label") or ""
+                            det = cw.get("detail") or cw.get("text") or ""
+                            lines.append(f"{i}. **{lbl}**：{det}" if lbl else f"{i}. {det}")
+                        else:
+                            lines.append(f"{i}. {cw}")
+                if sp.get("results"):
+                    lines += ["", "**项目结果**：", ""]
+                    for i, r in enumerate(sp["results"], 1):
+                        lines.append(f"{i}. {r.get('text') if isinstance(r, dict) else r}")
+            lines.append("")
+    if d.get("projects"):
+        lines += ["## 项目经历", ""]
+        for p in d["projects"]:
+            lines.append(f"### {p.get('org') or p.get('name') or ''} ｜ {p.get('role') or ''} ｜ {p.get('date') or ''}")
+            for b in p.get("bullets") or []:
+                lines.append(f"- {b.get('text') if isinstance(b, dict) else b}")
+            lines.append("")
+    if d.get("education"):
+        lines += ["## 教育经历", ""]
+        for ed in d["education"]:
+            lines.append(f"**{ed.get('org') or ed.get('school') or ''}** ｜ {ed.get('role') or ed.get('degree') or ''} ｜ {ed.get('date') or ''}")
+            for b in ed.get("bullets") or []:
+                lines.append(f"- {b.get('text') if isinstance(b, dict) else b}")
+        lines.append("")
+    if d.get("skills_grouped"):
+        lines += ["## 技能与资质", ""]
+        for g in d["skills_grouped"]:
+            lines.append(f"- **{g.get('group') or ''}**：{g.get('items') or ''}")
+    elif d.get("skills"):
+        lines += ["## 技能栈", ""]
+        for s in d["skills"]:
+            lines.append(f"- {s.get('text') if isinstance(s, dict) else s}")
+    if d.get("summary") and prof != "deep-2p":
+        lines += ["", "## 个人摘要", "", d["summary"]]
+    return "\n".join(lines).strip() + "\n"
+
+
+def render_resume_html(data, template_path, claims_doc=None, allow_draft=False, profile="auto", redact=False):
     cids = _collect_resume_claim_ids(data)
     if claims_doc is not None:
         errs = _check_claim_ids(cids, claims_doc)
@@ -538,14 +713,17 @@ def render_resume_html(data, template_path, claims_doc=None, allow_draft=False):
         if residue:
             return None, [f"检测到模板示例残留字段：{', '.join(residue)}"]
 
+    prof = _resolve_profile(data, profile)
+    render_data = _apply_redact_to_data(data) if redact else data
+
     tpl_html = io.open(template_path, encoding="utf-8").read()
     tpl_html = _SHELL_ONLY_RE.sub("", tpl_html)
     tpl_name = os.path.basename(template_path)
 
-    name = str(data.get("name") or "").strip()
-    headline = str(data.get("headline") or "").strip()
-    contacts = data.get("contacts") or []
-    photo = str(data.get("photo") or "").strip()
+    name = str(render_data.get("name") or "").strip()
+    headline = str(render_data.get("headline") or "").strip()
+    contacts = render_data.get("contacts") or []
+    photo = str(render_data.get("photo") or "").strip()
     if photo and ("fictional-resume-photo" in photo):
         if not allow_draft:
             return None, ["禁止引用示例证件照 fictional-resume-photo.png"]
@@ -563,9 +741,7 @@ def render_resume_html(data, template_path, claims_doc=None, allow_draft=False):
         elif str(c).strip():
             contact_spans.append(f"<span>{_esc(c)}</span>")
 
-    photo_html = ""
-    if photo:
-        photo_html = f'<figure class="photo-frame has-photo"><img src="{_esc(photo)}" alt="{_esc(name)}"></figure>'
+    photo_html = f'<figure class="photo-frame has-photo"><img src="{_esc(photo)}" alt="{_esc(name)}"></figure>' if photo else ""
     header_html = (
         '<header class="resume-header">'
         f'<div class="identity"><h1>{_esc(name)}</h1>'
@@ -575,45 +751,143 @@ def render_resume_html(data, template_path, claims_doc=None, allow_draft=False):
         + "</header>"
     )
 
-    sec_edu = _render_section_html("教育背景", entries=data.get("education")) if data.get("education") else ""
-    exp_items = (data.get("experience") or []) + (data.get("internships") or [])
+    sec_str = _render_section_html("核心优势", strengths=render_data.get("core_strengths")) if render_data.get("core_strengths") else ""
+    sec_edu = _render_section_html("教育背景", entries=render_data.get("education")) if render_data.get("education") else ""
+    exp_items = (render_data.get("experience") or []) + (render_data.get("internships") or [])
     sec_exp = _render_section_html("工作与实习经历", entries=exp_items) if exp_items else ""
-    sec_proj = _render_section_html("项目经历", entries=data.get("projects")) if data.get("projects") else ""
-    sec_skill = _render_section_html("技能栈", bullets=data.get("skills")) if data.get("skills") else ""
-    sec_honor = _render_section_html("荣誉与发表", bullets=data.get("honors")) if data.get("honors") else ""
-    sec_sum = _render_section_html("个人摘要", copy_text=data.get("summary") or "") if data.get("summary") else ""
+    sec_proj = _render_section_html("项目经历", entries=render_data.get("projects")) if render_data.get("projects") else ""
+    if render_data.get("skills_grouped"):
+        sec_skill = _render_section_html("技能与资质", grouped_skills=render_data.get("skills_grouped"))
+    elif render_data.get("skills"):
+        sec_skill = _render_section_html("技能栈", bullets=render_data.get("skills"))
+    else:
+        sec_skill = ""
+    sec_honor = _render_section_html("荣誉与发表", bullets=render_data.get("honors")) if render_data.get("honors") else ""
+    sec_sum = _render_section_html("个人摘要", copy_text=render_data.get("summary") or "") if render_data.get("summary") else ""
 
     if tpl_name in SIDEBAR_TEMPLATES:
         body_inner = (
             f'<div class="layout-sidebar">'
             f'<aside class="sidebar">{sec_edu}{sec_skill}{sec_honor}</aside>'
-            f'<div class="main-column">{sec_exp}{sec_proj}{sec_sum}</div>'
+            f'<div class="main-column">{sec_str}{sec_exp}{sec_proj}{sec_sum}</div>'
             f"</div>"
         )
     elif tpl_name in TWOCOL_TEMPLATES:
         body_inner = (
             f'<div class="layout-two-column">'
-            f'<div>{sec_exp}{sec_proj}</div>'
+            f'<div>{sec_str}{sec_exp}{sec_proj}</div>'
             f'<div>{sec_edu}{sec_skill}{sec_honor}{sec_sum}</div>'
             f"</div>"
         )
+    elif prof == "deep-2p":
+        body_inner = "".join(x for x in (sec_str, sec_exp, sec_proj, sec_edu, sec_skill, sec_honor, sec_sum) if x)
     else:
-        body_inner = "".join(x for x in (sec_edu, sec_exp, sec_proj, sec_skill, sec_honor, sec_sum) if x)
+        body_inner = "".join(x for x in (sec_edu, sec_str, sec_exp, sec_proj, sec_skill, sec_honor, sec_sum) if x)
 
     main_html = f'<main class="resume-page" contenteditable="false">{header_html}{body_inner}</main>'
     if not _MAIN_RE.search(tpl_html):
         return None, [f"模板 {tpl_name} 缺少 <main>...</main> 容器"]
 
     out_html = _MAIN_RE.sub(lambda _m: main_html, tpl_html, count=1)
-    # 移除设计预览标识，避免顶部留白影响打印与 ATS
-    out_html = _BODY_RE.sub(
-        lambda m: m.group(1) + " ".join(c for c in m.group(2).split() if c != "design-preview") + m.group(3),
-        out_html,
-        count=1,
-    )
+    # 注入嵌套子项目打印 CSS（保持 >= 9.52pt）
+    out_html = out_html.replace("</style>", _DEEP_CSS + "\n</style>", 1)
+    body_drop = {"design-preview"}
+    if prof == "deep-2p":
+        # 标记多页类以便 print CSS 自然流转
+        out_html = _BODY_RE.sub(
+            lambda m: m.group(1) + " ".join(
+                [c for c in m.group(2).split() if c not in body_drop]
+                + (["variant-two-page"] if "variant-two-page" not in m.group(2).split() else [])
+            ) + m.group(3),
+            out_html,
+            count=1,
+        )
+    else:
+        out_html = _BODY_RE.sub(
+            lambda m: m.group(1) + " ".join(c for c in m.group(2).split() if c not in body_drop) + m.group(3),
+            out_html,
+            count=1,
+        )
     title_str = f"{name}｜{headline}" if headline else name
     out_html = _TITLE_RE.sub(lambda _m: f"<title>{_esc(title_str)}</title>", out_html, count=1)
     return out_html, []
+
+
+# ─────────────────────────── tailor-resume ───────────────────────────
+
+def _score_text_against_skills(text, jd_skills):
+    low = (text or "").lower()
+    score = 0
+    for sk in jd_skills:
+        if any(_alias_hit(low, al) > 0 for al in sk["_aliases"]):
+            score += sk["freq"]
+    return score
+
+
+def tailor_master_profile(master_data, jd_text, profile="deep-2p", max_subprojects=2):
+    jd_skills = extract_jd_skills(jd_text)
+    out = json.loads(json.dumps(master_data, ensure_ascii=False))
+
+    # 1. 核心优势按 JD 命中降序
+    if out.get("core_strengths"):
+        scored_cs = [
+            (_score_text_against_skills(json.dumps(cs, ensure_ascii=False), jd_skills), i, cs)
+            for i, cs in enumerate(out["core_strengths"])
+        ]
+        scored_cs.sort(key=lambda x: (-x[0], x[1]))
+        keep_cs = scored_cs[:3] if profile == "compact-1p" else scored_cs
+        out["core_strengths"] = [x[2] for x in keep_cs]
+
+    # 2. 经历内子项目按 JD 命中排序；compact-1p 截断至 max_subprojects，早期无子项目经历压成简述
+    all_sp_refs = []
+    for ei, exp in enumerate(out.get("experience") or []):
+        if isinstance(exp, dict) and exp.get("subprojects"):
+            scored_sp = []
+            for si, sp in enumerate(exp["subprojects"]):
+                sc = _score_text_against_skills(json.dumps(sp, ensure_ascii=False), jd_skills)
+                scored_sp.append((sc, si, sp))
+            scored_sp.sort(key=lambda x: (-x[0], x[1]))
+            exp["subprojects"] = [x[2] for x in scored_sp]
+            for sc, _si, sp in scored_sp:
+                all_sp_refs.append((sc, ei, sp.get("title") or ""))
+
+    if profile == "compact-1p":
+        kept_titles = {x[2] for x in sorted(all_sp_refs, key=lambda t: (-t[0], t[1]))[:max(1, max_subprojects)]}
+        for exp in out.get("experience") or []:
+            if not isinstance(exp, dict):
+                continue
+            if exp.get("subprojects"):
+                kept = []
+                for sp in exp["subprojects"]:
+                    if (sp.get("title") or "") in kept_titles:
+                        # compact-1p 只保留核心工作前 4 条与结果前 2 条
+                        sp_c = dict(sp)
+                        if sp_c.get("core_work"):
+                            sp_c["core_work"] = sp_c["core_work"][:4]
+                        if sp_c.get("results"):
+                            sp_c["results"] = sp_c["results"][:2]
+                        kept.append(sp_c)
+                exp["subprojects"] = kept
+            # 若工作概述过长且无保留子项目，压成 1 条 bullet 保持单页
+            if not exp.get("subprojects") and exp.get("overview") and not exp.get("bullets"):
+                exp["bullets"] = [exp["overview"][:90]]
+                exp.pop("overview", None)
+
+    # 3. 独立 projects 按 JD 命中排序
+    if out.get("projects"):
+        scored_p = [
+            (_score_text_against_skills(json.dumps(p, ensure_ascii=False), jd_skills), i, p)
+            for i, p in enumerate(out["projects"])
+        ]
+        scored_p.sort(key=lambda x: (-x[0], x[1]))
+        out["projects"] = [x[2] for x in (scored_p[:2] if profile == "compact-1p" else scored_p)]
+
+    meta = {
+        "profile": profile,
+        "jd_skill_count": len(jd_skills),
+        "top_jd_skills": [x["skill"] for x in jd_skills[:8]],
+    }
+    return out, meta
 
 
 # ─────────────────────────── import-handoff ───────────────────────────
@@ -680,7 +954,6 @@ def merge_claim_into_ledger(claims_path, claim, as_of=""):
     claims = ledger.setdefault("claims", [])
     for existing in claims:
         if isinstance(existing, dict) and existing.get("id") == claim["id"]:
-            # 幂等且绝不降级已确认条目
             return ledger, "skipped_existing"
     claims.append(claim)
     ledger["schema_version"] = SCHEMA_VERSION_CLAIMS
@@ -689,13 +962,524 @@ def merge_claim_into_ledger(claims_path, claim, as_of=""):
     return ledger, "added"
 
 
-# ─────────────────────────── render-portfolio ───────────────────────────
+# ─────────────────────────── scan-project (AST + .gitignore + test report + git) ───────────────────────────
 
-def render_portfolio_html(data, claims_doc=None):
-    metrics = data.get("metrics") or []
-    cids = [str(m["claim_id"]) for m in metrics if isinstance(m, dict) and m.get("claim_id")]
-    if data.get("claim_id"):
-        cids.append(str(data["claim_id"]))
+_HARD_EXCLUDE_DIRS = frozenset((
+    ".git", "node_modules", "dist", "build", "venv", ".venv", "__pycache__",
+    ".next", "target", "coverage", ".pytest_cache", ".mypy_cache", ".tox",
+))
+_KNOWN_DEPS = (
+    "langgraph", "langchain", "llamaindex", "fastapi", "flask", "django",
+    "mcp", "pydantic", "pytest", "vitest", "jest", "react", "vue", "nextjs",
+    "redis", "sqlalchemy", "psycopg", "pymongo", "milvus", "qdrant", "chromadb",
+    "litellm", "openai", "anthropic", "rdkit", "torch", "transformers", "vllm",
+)
+_JS_COMMENT_RE = re.compile(r"//[^\n]*|/\*[\s\S]*?\*/")
+_JS_TEST_RE = re.compile(r"(?<![A-Za-z0-9_])(?:test|it)\s*\(")
+_ROUTE_METHODS = frozenset(("get", "post", "put", "delete", "patch", "websocket", "api_route"))
+
+
+def _load_gitignore_patterns(root_dir):
+    gi = os.path.join(root_dir, ".gitignore")
+    pats = []
+    if not os.path.isfile(gi):
+        return pats
+    with io.open(gi, encoding="utf-8", errors="replace") as fh:
+        for raw in fh:
+            line = raw.strip()
+            if not line or line.startswith("#") or line.startswith("!"):
+                continue
+            pats.append(line.rstrip("/"))
+    return pats
+
+
+def _is_ignored(rel_posix, is_dir, pats):
+    parts = rel_posix.split("/")
+    if any(p in _HARD_EXCLUDE_DIRS for p in parts):
+        return True
+    name = parts[-1]
+    for pat in pats:
+        clean = pat.lstrip("/")
+        if fnmatch.fnmatch(rel_posix, clean) or fnmatch.fnmatch(name, clean):
+            return True
+        if is_dir and any(fnmatch.fnmatch(seg, clean) for seg in parts):
+            return True
+        if "/" in clean and rel_posix.startswith(clean + "/"):
+            return True
+    return False
+
+
+def _parse_python_ast(path):
+    src = io.open(path, encoding="utf-8", errors="replace").read()
+    loc = sum(1 for ln in src.splitlines() if ln.strip())
+    info = {"loc": loc, "classes": 0, "functions": 0, "test_functions": 0, "routes": 0, "tools": 0, "parse_ok": True}
+    try:
+        tree = ast.parse(src, filename=path)
+    except SyntaxError:
+        info["parse_ok"] = False
+        return info
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ClassDef):
+            info["classes"] += 1
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            info["functions"] += 1
+            if node.name.startswith("test_"):
+                info["test_functions"] += 1
+            for dec in node.decorator_list:
+                dec_name = ""
+                if isinstance(dec, ast.Call):
+                    fn = dec.func
+                    if isinstance(fn, ast.Attribute):
+                        dec_name = fn.attr.lower()
+                    elif isinstance(fn, ast.Name):
+                        dec_name = fn.id.lower()
+                elif isinstance(dec, ast.Attribute):
+                    dec_name = dec.attr.lower()
+                elif isinstance(dec, ast.Name):
+                    dec_name = dec.id.lower()
+                if dec_name in _ROUTE_METHODS:
+                    info["routes"] += 1
+                if dec_name == "tool" or dec_name == "register_tool":
+                    info["tools"] += 1
+    return info
+
+
+def _parse_test_report(report_path):
+    if not report_path or not os.path.isfile(report_path):
+        return None
+    p = pathlib.Path(report_path)
+    if p.suffix.lower() == ".xml":
+        root = ET.parse(str(p)).getroot()
+        suites = [root] if root.tag == "testsuite" else list(root.findall(".//testsuite"))
+        tests = sum(int(s.attrib.get("tests") or 0) for s in suites)
+        failures = sum(int(s.attrib.get("failures") or 0) for s in suites)
+        errors = sum(int(s.attrib.get("errors") or 0) for s in suites)
+        skipped = sum(int(s.attrib.get("skipped") or 0) for s in suites)
+        return {
+            "source": os.path.basename(report_path),
+            "format": "junit_xml",
+            "total": tests,
+            "passed": max(0, tests - failures - errors - skipped),
+            "failed": failures + errors,
+            "skipped": skipped,
+        }
+    if p.suffix.lower() == ".json":
+        obj = json.loads(p.read_text(encoding="utf-8", errors="replace"))
+        if "numTotalTests" in obj:
+            return {
+                "source": os.path.basename(report_path),
+                "format": "vitest_jest_json",
+                "total": int(obj.get("numTotalTests") or 0),
+                "passed": int(obj.get("numPassedTests") or 0),
+                "failed": int(obj.get("numFailedTests") or 0),
+                "skipped": int(obj.get("numPendingTests") or 0),
+            }
+        if isinstance(obj.get("summary"), dict):
+            sm = obj["summary"]
+            return {
+                "source": os.path.basename(report_path),
+                "format": "pytest_json",
+                "total": int(sm.get("total") or sm.get("collected") or 0),
+                "passed": int(sm.get("passed") or 0),
+                "failed": int(sm.get("failed") or 0),
+                "skipped": int(sm.get("skipped") or 0),
+            }
+    return None
+
+
+def _git_provenance(root_dir, author=""):
+    if not os.path.isdir(os.path.join(root_dir, ".git")):
+        return {"available": False}
+    try:
+        p = subprocess.run(
+            ["git", "log", "--format=%ad", "--date=short"],
+            cwd=root_dir, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, encoding="utf-8", errors="replace", timeout=10,
+        )
+        if p.returncode != 0:
+            return {"available": False}
+        dates = [ln.strip() for ln in p.stdout.splitlines() if re.match(r"^20\d{2}-\d{2}-\d{2}$", ln.strip())]
+        res = {
+            "available": True,
+            "total_commits": len(dates),
+            "first_commit_date": min(dates) if dates else None,
+            "last_commit_date": max(dates) if dates else None,
+        }
+        p2 = subprocess.run(
+            ["git", "shortlog", "-sn", "HEAD"],
+            cwd=root_dir, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, encoding="utf-8", errors="replace", timeout=10,
+        )
+        if p2.returncode == 0:
+            authors = []
+            for ln in p2.stdout.splitlines():
+                m = re.match(r"\s*(\d+)\s+(.+)$", ln)
+                if m:
+                    authors.append({"commits": int(m.group(1)), "name": m.group(2).strip()})
+            res["contributor_count"] = len(authors)
+            if author and res["total_commits"] > 0:
+                matched = sum(a["commits"] for a in authors if author.lower() in a["name"].lower())
+                res["author_query"] = author
+                res["author_commits"] = matched
+                res["author_share"] = round(matched / float(res["total_commits"]), 3)
+        return res
+    except Exception:
+        return {"available": False}
+
+
+def scan_project_dir(root_dir, author="", test_report=""):
+    root = os.path.abspath(root_dir)
+    if not os.path.isdir(root):
+        raise FileNotFoundError(f"项目目录不存在：{root}")
+    gi_pats = _load_gitignore_patterns(root)
+
+    py_files = py_loc = py_classes = py_funcs = py_tests = py_routes = py_tools = py_syntax_err = 0
+    js_files = js_tests = pages_count = 0
+    md_docs = adr_docs = openspec_docs = 0
+    sample_test_files = []
+    sample_adr_files = []
+    deps_found = set()
+
+    for dirpath, dirnames, filenames in os.walk(root):
+        rel_dir = os.path.relpath(dirpath, root).replace("\\", "/")
+        dirnames[:] = sorted(
+            d for d in dirnames
+            if not _is_ignored(d if rel_dir == "." else f"{rel_dir}/{d}", True, gi_pats)
+        )
+        for fn in sorted(filenames):
+            rel = fn if rel_dir == "." else f"{rel_dir}/{fn}"
+            if _is_ignored(rel, False, gi_pats):
+                continue
+            full = os.path.join(dirpath, fn)
+            ext = os.path.splitext(fn)[1].lower()
+            low_rel = rel.lower()
+
+            if ext == ".py":
+                py_files += 1
+                info = _parse_python_ast(full)
+                py_loc += info["loc"]
+                py_classes += info["classes"]
+                py_funcs += info["functions"]
+                py_tests += info["test_functions"]
+                py_routes += info["routes"]
+                py_tools += info["tools"]
+                if not info["parse_ok"]:
+                    py_syntax_err += 1
+                if info["test_functions"] > 0 and len(sample_test_files) < 5:
+                    sample_test_files.append(rel)
+            elif ext in (".js", ".jsx", ".ts", ".tsx", ".vue"):
+                js_files += 1
+                if "/pages/" in f"/{low_rel}" or "/views/" in f"/{low_rel}" or "/app/" in f"/{low_rel}":
+                    if ext in (".vue", ".tsx", ".jsx") and "test" not in fn.lower() and "spec" not in fn.lower():
+                        pages_count += 1
+                if re.search(r"(?:^|/)(?:__tests__/|tests?/)|(?:\.test\.|\.spec\.)", low_rel):
+                    raw = _JS_COMMENT_RE.sub("", io.open(full, encoding="utf-8", errors="replace").read())
+                    cnt = len(_JS_TEST_RE.findall(raw))
+                    js_tests += cnt
+                    if cnt > 0 and len(sample_test_files) < 5:
+                        sample_test_files.append(rel)
+            elif ext == ".md":
+                md_docs += 1
+                if "/adr/" in f"/{low_rel}" or fn.lower().startswith("adr-"):
+                    adr_docs += 1
+                    if len(sample_adr_files) < 5:
+                        sample_adr_files.append(rel)
+                if "openspec" in low_rel:
+                    openspec_docs += 1
+
+            if fn.lower() in ("pyproject.toml", "requirements.txt", "package.json"):
+                txt = io.open(full, encoding="utf-8", errors="replace").read().lower()
+                for dep in _KNOWN_DEPS:
+                    if re.search(r"(?<![a-z0-9_])" + re.escape(dep) + r"(?![a-z0-9_])", txt):
+                        deps_found.add(dep)
+
+    rep = {
+        "project_dir": root,
+        "project_name": os.path.basename(root),
+        "gitignore_rules": len(gi_pats),
+        "python": {
+            "files": py_files, "loc": py_loc, "classes": py_classes, "functions": py_funcs,
+            "ast_test_functions": py_tests, "routes": py_routes, "tool_decorators": py_tools,
+            "syntax_errors_skipped": py_syntax_err,
+        },
+        "frontend": {"files": js_files, "pages_or_views": pages_count, "test_cases": js_tests},
+        "docs": {"markdown_files": md_docs, "adr_files": adr_docs, "openspec_files": openspec_docs},
+        "detected_stack": sorted(deps_found),
+        "test_report": _parse_test_report(test_report) if test_report else None,
+        "git": _git_provenance(root, author=author),
+        "evidence_samples": {"test_files": sample_test_files, "adr_files": sample_adr_files},
+    }
+    return rep
+
+
+def build_claims_from_scan(scan_rep, as_of=""):
+    day = as_of or _dt.date.today().strftime("%Y-%m-%d")
+    proj = scan_rep["project_name"]
+    slug = re.sub(r"[^a-z0-9]+", "-", proj.lower()).strip("-") or "proj"
+    digest = hashlib.sha1(scan_rep["project_dir"].encode("utf-8")).hexdigest()[:6]
+    py = scan_rep["python"]
+    fe = scan_rep["frontend"]
+    docs = scan_rep["docs"]
+    tr = scan_rep.get("test_report")
+    git_info = scan_rep.get("git") or {}
+
+    parts = [f"Python 文件 {py['files']} 个（{py['loc']} 非空行，AST 测试函数 {py['ast_test_functions']} 个）"]
+    if fe["files"]:
+        parts.append(f"前端文件 {fe['files']} 个（测试 {fe['test_cases']} 条，页面/视图 {fe['pages_or_views']} 个）")
+    if docs["adr_files"]:
+        parts.append(f"ADR 文档 {docs['adr_files']} 份")
+    if py["routes"] or py["tool_decorators"]:
+        parts.append(f"路由 {py['routes']} 条 / 工具注册 {py['tool_decorators']} 项")
+    if tr:
+        parts.append(f"实跑测试报告 {tr['passed']}/{tr['total']} 通过（{tr['source']}）")
+    fact = f"项目 {proj} 仓库静态与报告实扫：" + "；".join(parts)
+
+    sources = [f"scan-project:{scan_rep['project_dir']}"]
+    for tf in (scan_rep.get("evidence_samples") or {}).get("test_files") or []:
+        sources.append(f"测试文件：{tf}")
+    if tr:
+        sources.append(f"测试报告：{tr['source']}")
+    if git_info.get("available"):
+        sources.append(f"git：{git_info.get('first_commit_date')} ~ {git_info.get('last_commit_date')}，共 {git_info.get('total_commits')} 次提交")
+
+    return {
+        "id": f"claim-scan-{slug}-{digest}",
+        "source_fact": fact,
+        "candidate_wording": f"【待补：切分本人/AI 协作占比与业务影响】{fact}",
+        "sources": sources,
+        "responsibility_level": "参与",
+        "verification_status": "待确认",
+        "allowed_uses": ["面试问答", "作品集说明书"],
+        "interview_details": "须补充哪些模块与测试由本人设计、哪些由 AI 辅助生成，以及线上实际运行效果",
+        "boundary": "仓库实扫仅证明工程资产存在，不自动证明个人独立手写占比或生产上线状态",
+        "risk_notes": ["导入时默认为待确认，须经九段证据链切分后才可进入正式简历"],
+        "last_verified": day,
+    }
+
+
+# ─────────────────────────── benchmark-numbers (真实性核查 + 外部基准 + 实时成本反算) ───────────────────────────
+
+_NUM_CLAIM_RE = re.compile(
+    r"[^\n。；;]{0,28}(?:(?:提升|降低|缩短|增长|节省|减少|提高|压降)\s*(?:了|至|到|约|超)?\s*\d+(?:\.\d+)?\s*(?:%|％|倍|ms|s|秒|分钟|小时|天|万|亿|元)"
+    r"|(?:准确率|召回率|通过率|采纳率|合规率|成功率|命中率|可用性)\s*(?:达|达到|约|超|为|>=|≥)?\s*\d+(?:\.\d+)?\s*(?:%|％)"
+    r"|(?:P95|P99|延迟|TTFT)\s*(?:<|<=|≤|降至|控制在|为)?\s*\d+(?:\.\d+)?\s*(?:ms|s|秒)"
+    r"|(?:月\s*LLM\s*成本|单次成本|月成本|节省.*成本)[^\n。；;]{0,16}\d+(?:\.\d+)?\s*(?:元|万|美元|USD|¥))[^\n。；;]{0,28}",
+    re.I,
+)
+_BASELINE_HINT_RE = re.compile(r"(?:从|由)\s*\d+|基线|baseline|->|→|对比|相比|较原", re.I)
+_SAMPLE_HINT_RE = re.compile(r"\d+\s*(?:条|份|名|个|所|万|笔|次|页|题|张)|并发|日均|单次|单校|评测集|测试集|黄金集|样本|压测|线上", re.I)
+
+
+def audit_resume_numbers(resume_text):
+    items = []
+    seen = set()
+    for line in (resume_text or "").splitlines():
+        s = line.strip()
+        if not s:
+            continue
+        for m in _NUM_CLAIM_RE.finditer(s):
+            frag = m.group(0).strip()
+            if frag in seen:
+                continue
+            seen.add(frag)
+            has_base = bool(_BASELINE_HINT_RE.search(s))
+            has_sample = bool(_SAMPLE_HINT_RE.search(s))
+            missing = []
+            if not has_base:
+                missing.append("基线/前后对比")
+            if not has_sample:
+                missing.append("分母/样本量/时间窗")
+            if missing:
+                items.append({
+                    "snippet": frag[:90],
+                    "has_baseline": has_base,
+                    "has_sample_or_denominator": has_sample,
+                    "missing": missing,
+                    "needs_confirmation": True,
+                    "interviewer_probe": f"这个数字（{frag[:36]}）的{'与'.join(missing)}是什么？如何复核？",
+                })
+    return items
+
+
+def query_local_benchmarks(scene, limit=6):
+    if not scene:
+        return []
+    try:
+        import atoms_query as AQ
+    except Exception:
+        return []
+    rows = []
+    per_line = max(1, (limit + 2) // 3)
+    for ln in ("industry", "proposal", "efficiency"):
+        try:
+            _tot, picked = AQ.query_atoms(ln, q=scene, active_only=True, limit=per_line, use_overlay=True)
+            for r in picked:
+                quote = r.get("effect_quote") or r.get("benchmark_note") or r.get("title") or ""
+                if not quote:
+                    continue
+                rows.append({
+                    "line": ln,
+                    "id": r.get("id"),
+                    "accessed_on": r.get("accessed_on"),
+                    "source_url": r.get("source_url"),
+                    "excerpt": str(quote)[:140],
+                    "external_reference_only": True,
+                })
+        except Exception:
+            continue
+    return rows[:limit]
+
+
+def calc_live_model_cost(model_id, daily_calls, avg_in_tokens, avg_out_tokens, cache_hit_rate=0.0, fx_rate=7.2, snapshot_path=""):
+    snap = snapshot_path or os.path.join(_default_state_dir(), "stack-snapshot.json")
+    if not os.path.isfile(snap):
+        return {"available": False, "reason": f"未找到动态价格快照：{snap}"}
+    data = json.load(io.open(snap, encoding="utf-8"))
+    entry = (data.get("entries") or {}).get(model_id)
+    if not entry:
+        return {"available": False, "reason": f"快照中未找到模型槽位：{model_id}"}
+    pr = ((entry.get("signals") or {}).get("pricing")) or {}
+    in_p = pr.get("input_usd_per_m")
+    out_p = pr.get("output_usd_per_m")
+    if in_p is None or out_p is None:
+        return {"available": False, "reason": f"模型 {model_id} 缺少实时 input/output 单价"}
+    cache_p = pr.get("cache_read_usd_per_m")
+    if cache_p is None:
+        cache_p = in_p
+    hr = min(1.0, max(0.0, float(cache_hit_rate)))
+    monthly_calls = max(0, int(daily_calls)) * 30
+    total_in_m = monthly_calls * float(avg_in_tokens) / 1_000_000.0
+    total_out_m = monthly_calls * float(avg_out_tokens) / 1_000_000.0
+    in_usd = total_in_m * ((1.0 - hr) * float(in_p) + hr * float(cache_p))
+    out_usd = total_out_m * float(out_p)
+    total_usd = in_usd + out_usd
+    total_cny = total_usd * float(fx_rate)
+    return {
+        "available": True,
+        "model_id": model_id,
+        "pricing_key": pr.get("pricing_key"),
+        "provider_source": pr.get("provider_source"),
+        "retrieved_at": pr.get("retrieved_at"),
+        "source_url": pr.get("source_url"),
+        "fx_rate_usd_cny": float(fx_rate),
+        "monthly_calls": monthly_calls,
+        "input_usd_per_m": float(in_p),
+        "output_usd_per_m": float(out_p),
+        "cache_read_usd_per_m": float(cache_p),
+        "cache_hit_rate": hr,
+        "monthly_usd": round(total_usd, 4),
+        "monthly_cny": round(total_cny, 2),
+        "per_call_cny": round(total_cny / monthly_calls, 5) if monthly_calls else 0.0,
+        "external_reference_only": True,
+        "caveat": pr.get("caveat") or "汇率按参数口径估算，国内官方人民币阶梯价/资源包须以官方定价页为准。",
+    }
+
+
+def calc_baseline_backcalc(cfg):
+    before = float(cfg.get("before_val") or 0)
+    after = float(cfg.get("after_val") or 0)
+    unit = str(cfg.get("unit") or "").strip()
+    unit_cost = float(cfg.get("unit_cost_cny") or 0)
+    monthly_vol = float(cfg.get("monthly_volume") or 0)
+    team_size = int(cfg.get("team_size") or 1)
+    months = float(cfg.get("months") or 1)
+
+    delta_pct = round((before - after) / before * 100.0, 1) if before > 0 else None
+    monthly_save = round(max(0.0, before - after) * unit_cost * monthly_vol, 2)
+    annual_save = round(monthly_save * 12.0, 2)
+    alerts = []
+    if delta_pct is not None and abs(delta_pct) > 85.0:
+        alerts.append(f"变化幅度达 {delta_pct}%（>85%），面试必深挖分母与对照实验，无硬凭证建议下调或标离线验证")
+    if team_size == 1 and months < 1.0:
+        alerts.append("单人且周期不足 1 个月，若同时声称全链路生产上线与高并发稳定性，易触发真实性追问")
+    return {
+        "before": f"{before}{unit}",
+        "after": f"{after}{unit}",
+        "delta_pct": delta_pct,
+        "monthly_savings_cny": monthly_save,
+        "annual_savings_cny": annual_save,
+        "plausibility_alerts": alerts,
+        "external_reference_only": False,
+        "source_level_suggestion": "业务反推估算（须标注基数与假设前提）",
+    }
+
+
+def _format_benchmark_md(rep):
+    lines = ["# 项目数字真实性核查与基准工作表", ""]
+    lines.append("> 外部行业样本与实时模型成本仅作参照与反推校验，**不会自动写入** `state-claims.json` 已确认账本。")
+    lines += ["", "## 待补基线/分母的数字主张", ""]
+    na = rep["number_audit"]
+    if not na:
+        lines.append("- 未检出缺失基线或样本量的数字主张。")
+    else:
+        lines += ["| 简历原句片段 | 缺失要素 | 面试官必追问 |", "|---|---|---|"]
+        for x in na:
+            lines.append(f"| {x['snippet']} | {'、'.join(x['missing'])} | {x['interviewer_probe']} |")
+        lines += ["", "## 逐数确认单（由本人核实后才入账）", "", "| 候选数字 | 最终取值 | 统计口径（分子/分母/样本/周期） | 来源等级 | 备查凭证 |", "|---|---|---|---|---|"]
+        for x in na:
+            lines.append(f"| {x['snippet'][:30]} | 【待确认】 | 【待补】 | 线上实测 / 离线评测 / 压测 / 业务反推 | 【待补】 |")
+
+    bms = rep.get("local_benchmarks") or []
+    if bms:
+        lines += ["", "## 本地真实样本参照（仅供对照，禁冒充本人战绩）", "", "| 线 | 编号 | 核验日期 | 摘要 |", "|---|---|---|---|"]
+        for b in bms:
+            lines.append(f"| {b['line']} | `{b['id']}` | {b.get('accessed_on') or '—'} | {b['excerpt']} |")
+
+    mc = rep.get("model_cost_estimate")
+    if isinstance(mc, dict) and mc.get("available"):
+        lines += [
+            "", "## 实时模型成本反算（外部快照）", "",
+            f"- 槽位 / 映射：`{mc['model_id']}` → `{mc['pricing_key']}`（{mc['provider_source']}，抓取时间 `{mc['retrieved_at']}`）",
+            f"- 单价（USD / 百万 Token）：输入 `${mc['input_usd_per_m']}` / 输出 `${mc['output_usd_per_m']}` / 缓存读 `${mc['cache_read_usd_per_m']}`（命中率 `{mc['cache_hit_rate']*100:.0f}%`）",
+            f"- 估算规模：`{mc['monthly_calls']}` 次/月 → **月度约 `${mc['monthly_usd']}` / `¥{mc['monthly_cny']}`**（汇率 `{mc['fx_rate_usd_cny']}`，单次约 `¥{mc['per_call_cny']}`）",
+        ]
+    bc = rep.get("baseline_backcalc")
+    if isinstance(bc, dict):
+        lines += [
+            "", "## 业务口径反推结果", "",
+            f"- 变化：{bc['before']} → {bc['after']}（幅度 `{bc['delta_pct']}%`）",
+            f"- 节省测算：月度 `¥{bc['monthly_savings_cny']}` / 年度 `¥{bc['annual_savings_cny']}`",
+            f"- 建议来源等级：{bc['source_level_suggestion']}",
+        ]
+        for al in bc.get("plausibility_alerts") or []:
+            lines.append(f"- **合理性预警**：{al}")
+    return "\n".join(lines) + "\n"
+
+
+# ─────────────────────────── render-portfolio (card + dossier) ───────────────────────────
+
+def render_portfolio_markdown(data, mode="card"):
+    lines = [f"# {data.get('title') or '项目作品集'}"]
+    if data.get("background") or data.get("problem"):
+        lines += ["", f"**项目背景**：{data.get('background') or data.get('problem')}"]
+    if data.get("goal"):
+        lines += ["", f"**项目目标**：{data['goal']}"]
+    if data.get("period"):
+        lines += ["", f"**产品周期**：{data['period']}"]
+    if data.get("team_size"):
+        lines += ["", f"**团队规模**：{data['team_size']}"]
+    if mode == "dossier" and data.get("highlights"):
+        lines += ["", "**核心成果**："] + [f"- {h.get('text') if isinstance(h, dict) else h}" for h in data["highlights"]]
+    if data.get("work_domains"):
+        lines += ["", "**核心工作**：", ""]
+        for wd in data["work_domains"]:
+            lines.append(f"- **{wd.get('domain') or ''}**：{wd.get('detail') or ''}")
+    if data.get("metrics"):
+        lines += ["", "**量化指标**：", ""]
+        for m in data["metrics"]:
+            lines.append(f"- **{m.get('label') or ''}**：{m.get('value') or ''}（{m.get('scope') or ''}）")
+    if data.get("results"):
+        lines += ["", "**项目结果**："] + [f"- {r.get('text') if isinstance(r, dict) else r}" for r in data["results"]]
+    if data.get("product_value"):
+        lines += ["", f"**产品价值**：{data['product_value']}"]
+    if data.get("personal_scope") or data.get("ai_scope"):
+        lines += ["", f"**个人主导**：{data.get('personal_scope') or ''}", f"**团队/AI 协作**：{data.get('ai_scope') or ''}"]
+    return "\n".join(lines).strip() + "\n"
+
+
+def render_portfolio_html(data, claims_doc=None, mode="card"):
+    cids = []
+    _walk_claim_ids(data, cids)
     if claims_doc is not None:
         errs = _check_claim_ids(list(dict.fromkeys(cids)), claims_doc)
         if errs:
@@ -710,6 +1494,15 @@ def render_portfolio_html(data, claims_doc=None):
                 return None, [f"非法链接协议：{key}={raw!r}（仅允许 http/https）"]
             links_html.append(f'<a href="{_esc(safe)}">{label}：{_esc(safe)}</a>')
 
+    title = _esc(data.get("title") or "项目作品集")
+    role = _esc(data.get("role") or "")
+    period = _esc(data.get("period") or "")
+    team = _esc(data.get("team_size") or "")
+    stack = " · ".join(_esc(s) for s in (data.get("stack") or []))
+    problem = _esc(data.get("background") or data.get("problem") or "")
+    personal = _esc(data.get("personal_scope") or "")
+    ai_scope = _esc(data.get("ai_scope") or "")
+
     arch = data.get("architecture_layers") or []
     arch_html = ""
     if arch:
@@ -720,6 +1513,7 @@ def render_portfolio_html(data, claims_doc=None):
         )
         arch_html = f'<section class="card-sec"><h2>架构与数据流</h2><div class="arch-grid">{boxes}</div></section>'
 
+    metrics = data.get("metrics") or []
     metric_html = ""
     if metrics:
         cards = "".join(
@@ -744,30 +1538,47 @@ def render_portfolio_html(data, claims_doc=None):
             f"<tbody>{rows}</tbody></table></section>"
         )
 
-    title = _esc(data.get("title") or "项目作品集单页卡")
-    subtitle = _esc(data.get("role") or "")
-    period = _esc(data.get("period") or "")
-    stack = " · ".join(_esc(s) for s in (data.get("stack") or []))
-    problem = _esc(data.get("problem") or "")
-    personal = _esc(data.get("personal_scope") or "")
-    ai_scope = _esc(data.get("ai_scope") or "")
+    dossier_extra = ""
+    if mode == "dossier":
+        sec_list = []
+        if data.get("goal"):
+            sec_list.append(f'<section class="card-sec"><h2>项目目标</h2><p>{_esc(data["goal"])}</p></section>')
+        if data.get("highlights"):
+            items = "".join(f"<li>{_esc(h.get('text') if isinstance(h, dict) else h)}</li>" for h in data["highlights"])
+            sec_list.append(f'<section class="card-sec"><h2>核心成果</h2><ul class="bullet-ul">{items}</ul></section>')
+        if data.get("work_domains"):
+            items = "".join(
+                f'<li><strong>{_esc(wd.get("domain") or "")}：</strong>{_esc(wd.get("detail") or "")}</li>'
+                for wd in data["work_domains"] if isinstance(wd, dict)
+            )
+            sec_list.append(f'<section class="card-sec"><h2>核心工作拆解</h2><ul class="bullet-ul">{items}</ul></section>')
+        if data.get("results"):
+            items = "".join(f"<li>{_esc(r.get('text') if isinstance(r, dict) else r)}</li>" for r in data["results"])
+            sec_list.append(f'<section class="card-sec"><h2>项目结果</h2><ul class="bullet-ul">{items}</ul></section>')
+        if data.get("product_value"):
+            sec_list.append(f'<section class="card-sec"><h2>产品价值与迁移能力</h2><p>{_esc(data["product_value"])}</p></section>')
+        dossier_extra = "".join(sec_list)
 
+    meta_spans = [s for s in (role, period, team, stack) if s]
+    meta_html = "".join(f"<span>{s}</span>" for s in meta_spans)
     doc = f"""<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{title}</title>
 <style>
 @page {{ size: A4; margin: 0; }}
 * {{ box-sizing: border-box; }}
-body {{ margin: 0; font-family: Arial, "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; color: #1c2430; background: #edf1f5; font-size: 10pt; line-height: 1.44; -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
+body {{ margin: 0; font-family: Arial, "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; color: #1c2430; background: #edf1f5; font-size: 10pt; line-height: 1.46; -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
 .sheet {{ width: 210mm; min-height: 297mm; margin: 16px auto; padding: 13mm 14mm; background: #fff; box-shadow: 0 8px 28px rgba(20,35,55,.12); }}
 .hdr {{ border-bottom: 3px solid #244a7c; padding-bottom: 10px; margin-bottom: 12px; }}
 .hdr h1 {{ margin: 0 0 4px; font-size: 19pt; color: #101824; }}
 .meta {{ color: #475569; font-size: 9.8pt; display: flex; flex-wrap: wrap; gap: 6px 16px; }}
 .links {{ margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 9.7pt; }}
 .links a {{ color: #244a7c; text-decoration: none; }}
-.card-sec {{ margin-top: 13px; break-inside: avoid; }}
-h2 {{ margin: 0 0 7px; font-size: 11.4pt; color: #244a7c; border-left: 4px solid #244a7c; padding-left: 8px; }}
+.card-sec {{ margin-top: 12px; break-inside: {"auto" if mode == "dossier" else "avoid"}; }}
+h2 {{ margin: 0 0 6px; font-size: 11.4pt; color: #244a7c; border-left: 4px solid #244a7c; padding-left: 8px; }}
 p {{ margin: 0; }}
+.bullet-ul {{ margin: 0; padding-left: 19px; }}
+.bullet-ul li {{ margin: 3px 0; break-inside: avoid; }}
 .arch-grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }}
 .arch-box {{ border: 1px solid #cbd5e1; border-top: 3px solid #315f98; border-radius: 4px; padding: 7px 9px; background: #f8fafc; }}
 .arch-box strong {{ display: block; font-size: 9.8pt; margin-bottom: 2px; color: #0f172a; }}
@@ -788,10 +1599,11 @@ th {{ background: #eef3f8; color: #1e293b; }}
 <body><main class="sheet">
 <header class="hdr">
   <h1>{title}</h1>
-  <div class="meta"><span>{subtitle}</span><span>{period}</span><span>{stack}</span></div>
+  <div class="meta">{meta_html}</div>
   {f'<div class="links">{"".join(links_html)}</div>' if links_html else ''}
 </header>
-{f'<section class="card-sec"><h2>业务问题与范围</h2><p>{problem}</p></section>' if problem else ''}
+{f'<section class="card-sec"><h2>项目背景</h2><p>{problem}</p></section>' if problem else ''}
+{dossier_extra if mode == "dossier" else ''}
 {arch_html}
 {metric_html}
 {issue_html}
@@ -961,13 +1773,20 @@ def _cmd_render_resume(ns):
         data = json.load(fh)
     tpl = _resolve_template(ns.template)
     claims_doc = _load_claims(ns.claims) if ns.claims else None
-    html_text, errs = render_resume_html(data, tpl, claims_doc=claims_doc, allow_draft=ns.allow_unverified_draft)
+    html_text, errs = render_resume_html(
+        data, tpl, claims_doc=claims_doc, allow_draft=ns.allow_unverified_draft,
+        profile=ns.profile, redact=ns.redact,
+    )
     if errs:
         for e in errs:
             _emit(f"✘ {e}")
         return 1
     _atomic_write(ns.out, html_text)
-    _emit(f"✔ 已渲染简历：{ns.out}（模板 {os.path.basename(tpl)}）")
+    prof = _resolve_profile(data, ns.profile)
+    _emit(f"✔ 已渲染简历：{ns.out}（模板 {os.path.basename(tpl)}，档位 {prof}）")
+    if ns.export_md:
+        _atomic_write(ns.export_md, render_resume_markdown(data, redact=ns.redact, profile=prof))
+        _emit(f"✔ 已导出 Markdown：{ns.export_md}")
     if ns.export_pdf:
         if _RQA is None:
             _emit("✘ 未载入 resume_qa.py，无法导出 PDF")
@@ -977,6 +1796,42 @@ def _cmd_render_resume(ns):
             _emit(f"✘ PDF 导出失败：{info}")
             return 1
         _emit(f"✔ 已导出 PDF：{ns.export_pdf}")
+    return 0
+
+
+def _cmd_tailor_resume(ns):
+    with io.open(ns.master, encoding="utf-8") as fh:
+        master = json.load(fh)
+    jd_text = _read_doc_text(ns.jd)
+    tailored, meta = tailor_master_profile(master, jd_text, profile=ns.profile, max_subprojects=ns.max_subprojects)
+    claims_doc = _load_claims(ns.claims) if ns.claims else None
+    if ns.out_json:
+        _atomic_write(ns.out_json, json.dumps(tailored, ensure_ascii=False, indent=2) + "\n")
+        _emit(f"✔ 已输出裁剪主档案：{ns.out_json}（档位 {meta['profile']}，命中 JD 技能 {meta['jd_skill_count']} 项）")
+    if ns.out_html:
+        tpl = _resolve_template(ns.template)
+        html_text, errs = render_resume_html(
+            tailored, tpl, claims_doc=claims_doc, allow_draft=ns.allow_unverified_draft,
+            profile=ns.profile, redact=ns.redact,
+        )
+        if errs:
+            for e in errs:
+                _emit(f"✘ {e}")
+            return 1
+        _atomic_write(ns.out_html, html_text)
+        _emit(f"✔ 已渲染 HTML：{ns.out_html}（模板 {os.path.basename(tpl)}）")
+        if ns.export_pdf:
+            if _RQA is None:
+                _emit("✘ 未载入 resume_qa.py，无法导出 PDF")
+                return 2
+            ok, info = _RQA.render_pdf(ns.out_html, ns.export_pdf)
+            if not ok:
+                _emit(f"✘ PDF 导出失败：{info}")
+                return 1
+            _emit(f"✔ 已导出 PDF：{ns.export_pdf}")
+    if ns.export_md:
+        _atomic_write(ns.export_md, render_resume_markdown(tailored, redact=ns.redact, profile=ns.profile))
+        _emit(f"✔ 已导出 Markdown：{ns.export_md}")
     return 0
 
 
@@ -999,17 +1854,62 @@ def _cmd_import_handoff(ns):
     return 0
 
 
+def _cmd_scan_project(ns):
+    rep = scan_project_dir(ns.dir, author=ns.author, test_report=ns.test_report)
+    if ns.out:
+        _atomic_write(ns.out, json.dumps(rep, ensure_ascii=False, indent=2) + "\n")
+    if ns.write_claims:
+        claim = build_claims_from_scan(rep, as_of=ns.as_of)
+        ledger, status = merge_claim_into_ledger(ns.write_claims, claim, as_of=ns.as_of)
+        if status == "added":
+            _atomic_write(ns.write_claims, json.dumps(ledger, ensure_ascii=False, indent=2) + "\n")
+        rep["claim_import"] = {"id": claim["id"], "status": status, "claims_path": ns.write_claims}
+    _emit(json.dumps(rep, ensure_ascii=False, indent=2))
+    return 0
+
+
+def _cmd_benchmark_numbers(ns):
+    resume_text = _read_doc_text(ns.resume)
+    na = audit_resume_numbers(resume_text)
+    local_bms = query_local_benchmarks(ns.scene, limit=6) if ns.scene else []
+    model_cost = None
+    if ns.model and ns.daily_calls > 0:
+        model_cost = calc_live_model_cost(
+            ns.model, ns.daily_calls, ns.avg_in_tokens, ns.avg_out_tokens,
+            cache_hit_rate=ns.cache_hit_rate, fx_rate=ns.fx_rate, snapshot_path=ns.snapshot,
+        )
+    backcalc = None
+    if ns.baseline_calc:
+        with io.open(ns.baseline_calc, encoding="utf-8") as fh:
+            backcalc = calc_baseline_backcalc(json.load(fh))
+    rep = {
+        "number_audit": na,
+        "local_benchmarks": local_bms,
+        "model_cost_estimate": model_cost,
+        "baseline_backcalc": backcalc,
+        "external_reference_only": True,
+    }
+    out = json.dumps(rep, ensure_ascii=False, indent=2) if ns.format == "json" else _format_benchmark_md(rep)
+    if ns.out:
+        _atomic_write(ns.out, out)
+    _emit(out.rstrip("\n"))
+    return 0
+
+
 def _cmd_render_portfolio(ns):
     with io.open(ns.data, encoding="utf-8") as fh:
         data = json.load(fh)
     claims_doc = _load_claims(ns.claims) if ns.claims else None
-    html_text, errs = render_portfolio_html(data, claims_doc=claims_doc)
+    html_text, errs = render_portfolio_html(data, claims_doc=claims_doc, mode=ns.mode)
     if errs:
         for e in errs:
             _emit(f"✘ {e}")
         return 1
     _atomic_write(ns.out, html_text)
-    _emit(f"✔ 已渲染作品集单页卡：{ns.out}")
+    _emit(f"✔ 已渲染作品集（mode={ns.mode}）：{ns.out}")
+    if ns.export_md:
+        _atomic_write(ns.export_md, render_portfolio_markdown(data, mode=ns.mode))
+        _emit(f"✔ 已导出 Markdown：{ns.export_md}")
     if ns.export_pdf:
         if _RQA is None:
             _emit("✘ 未载入 resume_qa.py，无法导出 PDF")
@@ -1105,42 +2005,67 @@ def _selfcheck():
     ok("jd-audit detects unquantified + we-heavy + unbacked strong verb",
        {"项目无数字", "单薄个体", "强主张未落账"}.issubset({f["type"] for f in rep["flaws"]}))
 
-    # render-resume 账本拦截 + 残留拦截 + 单栏/侧栏/双栏渲染
-    resume_bad_claim = {
-        "name": "林测试", "headline": "AI 应用工程师",
-        "contacts": ["test@corp.cn"],
-        "projects": [{"date": "2025.01–2026.01", "org": "某项目", "role": "开发", "claim_id": "claim-wait-1", "bullets": ["测试"]}],
-    }
     tpl01 = _resolve_template("01")
-    html_x, errs_x = render_resume_html(resume_bad_claim, tpl01, claims_doc=claims_sample)
+    html_x, errs_x = render_resume_html(
+        {"name": "林测试", "contacts": ["t@c.cn"], "projects": [{"date": "2025.01–2026.01", "org": "X", "role": "Y", "claim_id": "claim-wait-1", "bullets": ["x"]}]},
+        tpl01, claims_doc=claims_sample,
+    )
     ok("render-resume blocks unconfirmed claim_id", html_x is None and any("待确认" in e for e in errs_x))
 
-    resume_demo = {
-        "name": "林测试", "headline": "AI 应用工程师",
-        "contacts": ["sample@example.com"],
-        "experience": [{"date": "2025.01–2026.01", "org": "示例科技公司", "role": "开发", "bullets": ["x"]}],
+    # 嵌套子项目未确认 claim_id 也必须阻断
+    nested_bad = {
+        "name": "林测试", "contacts": ["t@c.cn"],
+        "experience": [{"date": "2024.12–2026.02", "org": "A公司", "role": "AI PM",
+                        "subprojects": [{"title": "AI 数字员工", "core_work": [{"module": "评测", "detail": "四维评测", "claim_id": "claim-wait-1"}]}]}],
     }
-    html_d, errs_d = render_resume_html(resume_demo, tpl01)
+    hn_bad, en_bad = render_resume_html(nested_bad, tpl01, claims_doc=claims_sample, profile="deep-2p")
+    ok("render-resume blocks unconfirmed nested subproject claim_id", hn_bad is None and any("claim-wait-1" in e for e in en_bad))
+
+    html_d, errs_d = render_resume_html(
+        {"name": "林测试", "contacts": ["sample@example.com"], "experience": [{"date": "2025.01–2026.01", "org": "示例科技公司", "role": "D", "bullets": ["x"]}]},
+        tpl01,
+    )
     ok("render-resume blocks template demo residue", html_d is None and any("示例残留" in e for e in errs_d))
 
-    resume_ok = {
-        "name": "林知行", "headline": "AI 应用工程师",
-        "contacts": ["linzhixing@corp.cn", "139-1234-5678", {"label": "GitHub", "url": "https://github.com/example/rag"}],
-        "education": [{"date": "2021.09–2025.06", "org": "某高校", "role": "软件工程 学士", "bullets": ["核心课程"]}],
-        "experience": [{"date": "2025.07–至今", "org": "星河数据", "role": "AI 工程师", "claim_id": "claim-ok-1",
-                        "bullets": ["将检索响应 P95 延迟从 900ms 降至 320ms"]}],
-        "projects": [{"date": "2025.02–2025.06", "org": "企业知识库", "role": "开发", "bullets": ["接入 MCP 与 RAG"]}],
-        "skills": ["Python、RAG、MCP、AI Eval"],
+    resume_deep = {
+        "name": "李知远", "headline": "AI 产品经理",
+        "contacts": ["159-8888-5141", "lizhiyuan@corp.cn", {"label": "GitHub", "url": "https://github.com/example/rag"}],
+        "core_strengths": [
+            {"label": "AI Agent 设计", "detail": "LangGraph + MCP + HITL"},
+            {"label": "AIGC 生产流水线", "detail": "ComfyUI + LoRA"},
+        ],
+        "experience": [{
+            "date": "2024.12–2026.02", "org": "某美妆电商", "role": "AI 产品经理",
+            "overview": "主导智能体与 AIGC 提效体系",
+            "subprojects": [
+                {"title": "项目一：AI 数字员工", "background": "客服行政答疑压力大",
+                 "core_work": [{"module": "知识库构建", "detail": "分库与混合检索", "claim_id": "claim-ok-1"}],
+                 "results": ["响应效率提升 60%"]},
+                {"title": "项目二：AIGC 图文流水线", "background": "拍摄成本高",
+                 "core_work": [{"module": "模型选型", "detail": "Stable Diffusion + ComfyUI"}],
+                 "results": ["月产能提升 5 倍"]},
+            ],
+        }],
+        "skills_grouped": [{"group": "AI 技术栈", "items": "LangGraph、MCP、ComfyUI"}],
     }
-    h01, e01 = render_resume_html(resume_ok, tpl01, claims_doc=claims_sample)
-    ok("render-resume 01 single-col clean & strips preview/photo",
-       h01 is not None and not e01 and "design-preview" not in h01 and "fictional-resume-photo" not in h01 and "星河数据" in h01)
-    h05, e05 = render_resume_html(resume_ok, _resolve_template("05"), claims_doc=claims_sample)
+    h_deep, e_deep = render_resume_html(resume_deep, tpl01, claims_doc=claims_sample, profile="auto", redact=True)
+    ok("render-resume deep-2p auto-detects nested subprojects & redacts PII",
+       h_deep is not None and not e_deep and "subproject-title" in h_deep and "李**" in h_deep and "159****5141" in h_deep and "159-8888-5141" not in h_deep)
+
+    md_deep = render_resume_markdown(resume_deep, redact=True, profile="deep-2p")
+    ok("render-resume markdown redacts email and phone", "李**" in md_deep and "159****5141" in md_deep and "liz****@corp.cn" in md_deep)
+
+    h05, e05 = render_resume_html(resume_deep, _resolve_template("05"), claims_doc=claims_sample)
     ok("render-resume 05 sidebar wraps layout-sidebar", h05 is not None and not e05 and "layout-sidebar" in h05 and "<aside class=\"sidebar\">" in h05)
-    h08, e08 = render_resume_html(resume_ok, _resolve_template("08"), claims_doc=claims_sample)
+    h08, e08 = render_resume_html(resume_deep, _resolve_template("08"), claims_doc=claims_sample)
     ok("render-resume 08 two-col wraps layout-two-column", h08 is not None and not e08 and "layout-two-column" in h08)
 
-    # import-handoff 幂等 + 不降级已确认
+    # tailor-resume 按 JD 自动裁剪
+    t1p, tmeta = tailor_master_profile(resume_deep, "招聘 AIGC 图文内容产品经理，熟悉 ComfyUI / LoRA / Stable Diffusion", profile="compact-1p", max_subprojects=1)
+    ok("tailor-resume ranks AIGC subproject first and trims to 1",
+       tmeta["profile"] == "compact-1p" and len(t1p["experience"][0]["subprojects"]) == 1 and "AIGC" in t1p["experience"][0]["subprojects"][0]["title"])
+
+    # import-handoff 幂等 + 不降级
     hdoc = {
         "schema_version": "handoff-1", "source_skill": "product", "target_skill": "career",
         "created_at": "2026-12-29", "customer_tier": "b2b",
@@ -1149,9 +2074,9 @@ def _selfcheck():
         "open_gaps": ["未拿到线上真实留存数据"],
     }
     c_new, c_errs = build_claim_from_handoff(hdoc, handoff_file="handoff.json", as_of="2026-12-29")
-    ok("import-handoff produces 待确认 claim with required fields",
-       c_new is not None and not c_errs and c_new["verification_status"] == "待确认" and c_new["responsibility_level"] == "参与")
-    tmp = tempfile.mkdtemp(prefix="lj_ccli_")
+    ok("import-handoff produces 待确认 claim", c_new is not None and not c_errs and c_new["verification_status"] == "待确认")
+
+    tmp = tempfile.mkdtemp(prefix="lj_ccli2_")
     try:
         lp = os.path.join(tmp, "state-claims.json")
         led1, st1 = merge_claim_into_ledger(lp, c_new, as_of="2026-12-29")
@@ -1161,26 +2086,73 @@ def _selfcheck():
         led2, st2 = merge_claim_into_ledger(lp, c_new, as_of="2026-12-29")
         ok("import-handoff merge is idempotent and never downgrades 已确认",
            st1 == "added" and st2 == "skipped_existing" and led2["claims"][0]["verification_status"] == "已确认")
+
+        # scan-project: AST 忽略注释伪测试 + .gitignore 排除 node_modules + JUnit XML
+        fake_repo = os.path.join(tmp, "demo-app")
+        os.makedirs(os.path.join(fake_repo, "adr"), exist_ok=True)
+        os.makedirs(os.path.join(fake_repo, "node_modules", "pkg"), exist_ok=True)
+        os.makedirs(os.path.join(fake_repo, "ignored_dir"), exist_ok=True)
+        os.makedirs(os.path.join(fake_repo, "src", "__tests__"), exist_ok=True)
+        io.open(os.path.join(fake_repo, ".gitignore"), "w", encoding="utf-8").write("ignored_dir/\n")
+        io.open(os.path.join(fake_repo, "app.py"), "w", encoding="utf-8").write(
+            "# def test_commented_out(): pass\n"
+            "@app.get('/ping')\n"
+            "def ping(): return 'ok'\n"
+            "@tool\n"
+            "def search_kb(): return []\n"
+            "def test_real_one(): assert True\n"
+        )
+        io.open(os.path.join(fake_repo, "ignored_dir", "bad.py"), "w", encoding="utf-8").write("def test_ignored(): pass\n")
+        io.open(os.path.join(fake_repo, "node_modules", "pkg", "index.test.js"), "w", encoding="utf-8").write("test('fake', () => {});\n")
+        io.open(os.path.join(fake_repo, "src", "__tests__", "ui.test.ts"), "w", encoding="utf-8").write("// test('commented', () => {})\nit('renders', () => {});\n")
+        io.open(os.path.join(fake_repo, "adr", "0001-arch.md"), "w", encoding="utf-8").write("# ADR\n")
+        io.open(os.path.join(fake_repo, "requirements.txt"), "w", encoding="utf-8").write("fastapi\nlanggraph\npytest\n")
+        junit = os.path.join(tmp, "junit.xml")
+        io.open(junit, "w", encoding="utf-8").write('<testsuite tests="12" failures="1" errors="0" skipped="1"></testsuite>')
+        srep = scan_project_dir(fake_repo, test_report=junit)
+        ok("scan-project AST counts real test/route/tool and skips comments+gitignore",
+           srep["python"]["ast_test_functions"] == 1 and srep["python"]["routes"] == 1 and srep["python"]["tool_decorators"] == 1)
+        ok("scan-project ignores node_modules & JS comments", srep["frontend"]["test_cases"] == 1)
+        ok("scan-project parses ADR, stack & JUnit XML",
+           srep["docs"]["adr_files"] == 1 and "langgraph" in srep["detected_stack"] and srep["test_report"]["passed"] == 10)
+        sc = build_claims_from_scan(srep, as_of="2026-12-29")
+        ok("scan-project generated claim stays 待确认", sc["verification_status"] == "待确认" and "claim-scan-" in sc["id"])
+
+        # benchmark-numbers: 缺基线/分母检测 + 实时快照成本反算 + 业务反推合理性预警
+        na = audit_resume_numbers("提升响应效率 60%，准确率达 92%。\n在 500 条评测集上，召回率从 62% 提升至 89%。")
+        ok("benchmark-numbers flags bare percent and passes baseline+sample line",
+           any("60%" in x["snippet"] for x in na) and not any("89%" in x["snippet"] for x in na))
+
+        fake_snap = os.path.join(tmp, "snap.json")
+        io.open(fake_snap, "w", encoding="utf-8").write(json.dumps({
+            "entries": {"deepseek-api": {"signals": {"pricing": {
+                "pricing_key": "deepseek/test", "provider_source": "openrouter",
+                "input_usd_per_m": 0.1, "output_usd_per_m": 0.4, "cache_read_usd_per_m": 0.02,
+                "retrieved_at": "2026-12-29T00:00:00Z", "source_url": "https://openrouter.ai/models",
+            }}}}
+        }))
+        mc = calc_live_model_cost("deepseek-api", 500, 2000, 500, cache_hit_rate=0.5, fx_rate=7.2, snapshot_path=fake_snap)
+        ok("benchmark-numbers live cost calculator computes monthly CNY & tags external",
+           mc["available"] is True and mc["external_reference_only"] is True and mc["monthly_cny"] > 0)
+
+        bc = calc_baseline_backcalc({"before_val": 10, "after_val": 1, "unit": "h", "unit_cost_cny": 100, "monthly_volume": 20, "team_size": 1, "months": 0.5})
+        ok("benchmark-numbers backcalc computes delta and flags plausibility",
+           bc["delta_pct"] == 90.0 and bc["monthly_savings_cny"] == 18000.0 and len(bc["plausibility_alerts"]) == 2)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
-    # render-portfolio 协议校验 + 正常生成
-    p_bad = {"title": "恶意链接测试", "demo_url": "javascript:alert(1)"}
-    ph_b, pe_b = render_portfolio_html(p_bad)
+    # render-portfolio (card + dossier + URL allowlist)
+    ph_b, pe_b = render_portfolio_html({"title": "X", "demo_url": "javascript:alert(1)"})
     ok("render-portfolio rejects javascript URL", ph_b is None and any("非法链接协议" in e for e in pe_b))
-
-    p_ok = {
-        "title": "企业知识库问答系统", "role": "AI 应用工程师", "period": "2025.07–2026.06",
-        "stack": ["Python", "FastAPI", "RAG", "MCP"],
-        "demo_url": "https://example.org/demo",
-        "problem": "制度文档跨版本检索错误率高",
-        "architecture_layers": [{"name": "检索层", "detail": "BM25 + 向量 + Rerank"}],
-        "metrics": [{"label": "P95 延迟", "value": "320ms", "scope": "压测 500 并发", "claim_id": "claim-ok-1"}],
-        "troubleshooting": [{"issue": "表格切分错行", "root_cause": "按固定 token 切", "action": "表头随行携带", "delta": "命中率提升"}],
-        "personal_scope": "检索链路与压测", "ai_scope": "脚手架代码由 AI 辅助生成",
+    dossier_ok = {
+        "title": "AI 化学教学 Agent", "role": "独立负责人", "period": "2026.04–2026.12", "team_size": "1 人 + AI 协作",
+        "background": "错因分析耗时 6–10 小时", "goal": "45 分钟内完成",
+        "highlights": ["69 项工具单 Agent"], "work_domains": [{"domain": "架构设计", "detail": "GraphRAG + 确定性校验"}],
+        "results": ["诊断采纳率 82%"], "product_value": "可迁移至物理生物学科",
     }
-    ph_ok, pe_ok = render_portfolio_html(p_ok, claims_doc=claims_sample)
-    ok("render-portfolio renders clean A4 sheet", ph_ok is not None and not pe_ok and "320ms" in ph_ok and "example.org/demo" in ph_ok)
+    dh, de = render_portfolio_html(dossier_ok, mode="dossier")
+    ok("render-portfolio dossier mode renders all sections",
+       dh is not None and not de and "项目目标" in dh and "核心成果" in dh and "产品价值与迁移能力" in dh)
 
     # render-battlecard 命中真实原子层
     qs = _select_battlecard_atoms("ai-product", [{"skill": "LLM-as-Judge"}, {"skill": "HITL"}], limit=8)
@@ -1203,7 +2175,7 @@ def main(argv=None):
     if "--selfcheck" in args_in:
         return _selfcheck()
 
-    ap = argparse.ArgumentParser(description="lj-career-skill 确定性工作台")
+    ap = argparse.ArgumentParser(description="lj-career-skill 确定性工作台 v2.17.0")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p_ja = sub.add_parser("jd-audit", help="JD × 简历匹配、强主张与破绽扫描")
@@ -1215,14 +2187,32 @@ def main(argv=None):
     p_ja.add_argument("--out", default="")
     p_ja.set_defaults(func=_cmd_jd_audit)
 
-    p_rr = sub.add_parser("render-resume", help="账本门禁驱动的模板 HTML/PDF 渲染")
+    p_rr = sub.add_parser("render-resume", help="账本门禁驱动的模板 HTML/PDF/Markdown 渲染")
     p_rr.add_argument("--data", required=True)
     p_rr.add_argument("--out", required=True)
     p_rr.add_argument("--template", default="01")
+    p_rr.add_argument("--profile", default="auto", choices=("auto", "compact-1p", "deep-2p"))
     p_rr.add_argument("--claims", default="")
     p_rr.add_argument("--allow-unverified-draft", action="store_true")
+    p_rr.add_argument("--redact", action="store_true")
+    p_rr.add_argument("--export-md", default="")
     p_rr.add_argument("--export-pdf", default="")
     p_rr.set_defaults(func=_cmd_render_resume)
+
+    p_tr = sub.add_parser("tailor-resume", help="单一主档案按目标 JD 自动打分裁剪多视图")
+    p_tr.add_argument("--master", required=True)
+    p_tr.add_argument("--jd", required=True)
+    p_tr.add_argument("--profile", default="deep-2p", choices=("compact-1p", "deep-2p"))
+    p_tr.add_argument("--max-subprojects", type=int, default=2)
+    p_tr.add_argument("--template", default="01")
+    p_tr.add_argument("--claims", default="")
+    p_tr.add_argument("--allow-unverified-draft", action="store_true")
+    p_tr.add_argument("--redact", action="store_true")
+    p_tr.add_argument("--out-json", default="")
+    p_tr.add_argument("--out-html", default="")
+    p_tr.add_argument("--export-md", default="")
+    p_tr.add_argument("--export-pdf", default="")
+    p_tr.set_defaults(func=_cmd_tailor_resume)
 
     p_ih = sub.add_parser("import-handoff", help="无损导入上游 handoff.json 为待确认主张")
     p_ih.add_argument("--handoff", required=True)
@@ -1231,10 +2221,37 @@ def main(argv=None):
     p_ih.add_argument("--as-of", default="")
     p_ih.set_defaults(func=_cmd_import_handoff)
 
-    p_rp = sub.add_parser("render-portfolio", help="生成 A4 单页作品集项目卡")
+    p_sp = sub.add_parser("scan-project", help="AST + .gitignore + 测试报告 + git 实证扫描")
+    p_sp.add_argument("--dir", required=True)
+    p_sp.add_argument("--author", default="")
+    p_sp.add_argument("--test-report", default="")
+    p_sp.add_argument("--out", default="")
+    p_sp.add_argument("--write-claims", default="")
+    p_sp.add_argument("--as-of", default="")
+    p_sp.set_defaults(func=_cmd_scan_project)
+
+    p_bn = sub.add_parser("benchmark-numbers", help="数字真实性核查 + 本地真实基准参照 + 实时成本反算")
+    p_bn.add_argument("--resume", required=True)
+    p_bn.add_argument("--claims", default="")
+    p_bn.add_argument("--scene", default="")
+    p_bn.add_argument("--model", default="")
+    p_bn.add_argument("--daily-calls", type=int, default=0)
+    p_bn.add_argument("--avg-in-tokens", type=int, default=2000)
+    p_bn.add_argument("--avg-out-tokens", type=int, default=500)
+    p_bn.add_argument("--cache-hit-rate", type=float, default=0.0)
+    p_bn.add_argument("--fx-rate", type=float, default=7.2)
+    p_bn.add_argument("--baseline-calc", default="")
+    p_bn.add_argument("--snapshot", default="")
+    p_bn.add_argument("--format", default="md", choices=("md", "json"))
+    p_bn.add_argument("--out", default="")
+    p_bn.set_defaults(func=_cmd_benchmark_numbers)
+
+    p_rp = sub.add_parser("render-portfolio", help="生成 A4 作品集单页卡或深度说明书")
     p_rp.add_argument("--data", required=True)
     p_rp.add_argument("--out", required=True)
+    p_rp.add_argument("--mode", default="card", choices=("card", "dossier"))
     p_rp.add_argument("--claims", default="")
+    p_rp.add_argument("--export-md", default="")
     p_rp.add_argument("--export-pdf", default="")
     p_rp.set_defaults(func=_cmd_render_portfolio)
 

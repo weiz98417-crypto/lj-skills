@@ -1,4 +1,4 @@
-# lj-skills (v2.16.0)
+# lj-skills (v2.17.0)
 
 AI 与行业结合、AI 赋能求职的技能套件。支持 OpenRouter / LiteLLM 动态价格底座、`llms.txt` 文档探测、快慢变量分家、内容级自动探活续期（`atoms_refresh.py`）、SWR 后台无感保鲜（`auto_refresh.py`）、按需本地落地铁证存档（`grounding.py --hydrate`）与跨技能共享经验库。
 
@@ -39,7 +39,7 @@ python lj-career-skill/scripts/gate.py atoms
 | 动态技术栈同步 | `python lj-tech-radar/scripts/stack_sync.py query\|refresh\|record` | 按能力槽位查国内三端/国产 MaaS/信创一体机/开源生态活态（支持国内镜像回退） |
 | 雷达并发核验 | `python lj-tech-radar/scripts/data_sources.py batch github:vllm-project/vllm pypi:torch eol:kubernetes --json` | 并发拉取开源活跃度、包版本、EOL 与定价 |
 | 立项 ROI 与 PDF | `python lj-proposal-skill/scripts/roi_calc.py` / `export_pdf.py` | 统一口径三场景与敏感性测算 + A4 打印 HTML/PDF 导出 |
-| 简历与求职工作台 | `python lj-career-skill/scripts/career_cli.py` / `resume_qa.py` / `retry_scheduler.py` | JD 审计、账本门禁模板渲染、handoff 导入、作品集/作战卡 PDF + Print/ATS 联合验收与复练调度 |
+| 简历与求职工作台 | `python lj-career-skill/scripts/career_cli.py` / `resume_qa.py` / `retry_scheduler.py` | JD 审计、AST 扫仓、数字核查与实时成本反算、单一主档案裁剪（`compact-1p`/`deep-2p`/`dossier`/脱敏 MD）、Print+ATS 验收与复练调度 |
 | 产品跨平台 CLI | `python lj-product-skill/scripts/product_cli.py progress\|impact\|check-refs` | Windows/macOS/Linux 通用项目脚手架与上游变更影响分析 |
 | 行业探针与经济账 | `python lj-industry-skill/scripts/readiness_calc.py probe\|doc-probe\|score\|unit-econ` | CSV/JSON 与 PDF 探针、加权评分、人民币 API vs 私有化一体机摊销临界点 |
 | 企业治理验收包 | `python lj-industry-skill/scripts/governance_pack.py generate\|validate` | 生成并校验 R0–R3 权限矩阵、MCP 审计、Computer Use 禁区与对抗 Eval 契约 |

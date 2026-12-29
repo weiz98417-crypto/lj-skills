@@ -22,14 +22,19 @@
 
 正文字号走阶梯:**优先 10pt**,一页装不下时降到 **9.5pt(硬下限)**,再装不下就改双页——不靠把字越缩越小来换一页。交付前实测打印字号并写进 QA 产物(PDF/PNG + 实测 pt 数),不能只看屏幕上的样子。中文在 9.5pt 以下打印明显吃力,而一份没人读完的一页简历没有意义。
 
-## 生成流程
+## 体裁档位与生成流程
 
-1. 盘点姓名/联系方式/城市/教育(时间/GPA/课程/奖项)/工作与项目(公司/岗位/时间/职责/技术栈/结果)/技能/目标岗位/输出要求
-2. 从账本读"已确认 + 适用当前岗"主张落稿;无账本时先按 `resume-guide.md` 走一遍
-3. 优先用确定性工作台生成：`python scripts/career_cli.py render-resume --data <resume.json> --template 01 --claims ~/.lj-skills/state-claims.json --out 姓名-岗位-简历.html --export-pdf 姓名-岗位-简历.pdf`（保留母版样式、自动移除预览类与示例证件照、硬拦截未确认 `claim_id` 与示例残留）。手工复制模板时同样只读母版，不直接改。
-4. 涉及代表作展示时，额外生成 A4 单页作品集附件：`python scripts/career_cli.py render-portfolio --data <portfolio.json> --claims ~/.lj-skills/state-claims.json --out 姓名-作品集.html --export-pdf 姓名-作品集.pdf`。
+按候选人经历厚度选档位，不再强行把多年经历压进单页：
+- **`compact-1p`（1 页）**：校招或 1–3 年网申机筛，配合 `tailor-resume --profile compact-1p` 按 JD 自动排序裁剪；
+- **`deep-2p`（2–3 页）**：3 年+ 社招深度实战，支持 `core_strengths`、`experience[].overview`、嵌套 `subprojects[]`（背景 / 分模块编号核心工作 / 结果）与 `skills_grouped`；
+- **`dossier`（多页代表作说明书）**：通过 `render-portfolio --mode dossier` 生成背景/目标/周期/规模/核心成果/分域工作/结果/产品价值完整说明。
+
+1. 盘点姓名/联系方式/城市/教育/工作与子项目/技能/目标岗位/输出要求（有代码仓可先跑 `career_cli.py scan-project` 提取工程资产实证）
+2. 从账本读"已确认 + 适用当前岗"主张落稿;缺基线/分母的数字先跑 `career_cli.py benchmark-numbers` 逐数确认后再入账
+3. 优先用确定性工作台生成：`python scripts/career_cli.py tailor-resume --master <master.json> --jd <JD> --profile compact-1p|deep-2p --template 01 --claims ~/.lj-skills/state-claims.json --out-html 姓名-岗位-简历.html --export-pdf 姓名-岗位-简历.pdf --export-md 姓名-岗位-简历.md [--redact]`（或直接 `render-resume`；默认移除预览类与示例证件照、硬拦截未确认嵌套 `claim_id` 与示例残留）。手工复制模板时同样只读母版，不直接改。
+4. 涉及代表作展示时，额外生成作品集附件：`python scripts/career_cli.py render-portfolio --mode card|dossier --data <portfolio.json> --claims ~/.lj-skills/state-claims.json --out 姓名-作品集.html --export-pdf 姓名-作品集.pdf [--export-md 姓名-作品集.md]`。
 5. 用户有真实照片则换上(提醒:照片比例要正常);没有就省略照片位（绝不保留 `fictional-resume-photo.png`）
-6. 跑 Print + ATS 联合 QA：`python scripts/resume_qa.py 姓名-岗位-简历.html --max-pages 1 --min-body-font-pt 9.5 --min-font-pt 7.5 --jd <JD> --record-lessons`
+6. 跑 Print + ATS 联合 QA：`python scripts/resume_qa.py 姓名-岗位-简历.html --profile compact-1p|deep-2p --min-body-font-pt 9.5 --min-font-pt 7.5 --jd <JD> --record-lessons`
 
 ## Print + ATS 联合 QA 清单(交付前必查)
 

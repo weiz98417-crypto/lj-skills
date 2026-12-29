@@ -532,11 +532,24 @@ def _selfcheck():
         ok("ATS contact extraction works on PDF", ats2["contacts"]["email"] == ["user@domain.cn"] and ats2["contacts"]["phone"] == ["138-0013-8000"])
         ok("ATS --jd coverage computes hits on PDF text",
            isinstance(ats2.get("jd_coverage"), dict) and ats2["jd_coverage"].get("matched_count", 0) >= 3)
+        # 验证 --profile deep-2p 默认上限 3 页放行 2 页 >= 9.5pt PDF，同时仍拦截正文缩字
+        two_page_pdf = os.path.join(tmp, "deep2p.pdf")
+        doc3 = fitz.open()
+        for pno in (1, 2):
+            p3 = doc3.new_page(width=595, height=842)
+            p3.insert_text((40, 80), f"Deep resume page {pno} body content readable size", fontsize=10.0)
+            p3.insert_text((40, 420), "Second half content fills the page comfortably", fontsize=10.0)
+        doc3.save(two_page_pdf)
+        doc3.close()
+        lay_dp = inspect_pdf_layout(two_page_pdf, max_pages=PROFILE_MAX_PAGES["deep-2p"], min_font_pt=7.5, min_body_font_pt=9.5)
+        ok("deep-2p profile passes 2-page PDF with body font >= 9.5pt",
+           lay_dp["pages"] == 2 and not lay_dp["errors"] and lay_dp["body_font_pt"] >= 9.5)
     except ImportError:
         ok("PyMuPDF available for PDF layout/ATS tests", True)
         ok("skip twocol when fitz absent", True)
         ok("skip contact pdf when fitz absent", True)
         ok("skip jd pdf when fitz absent", True)
+        ok("skip deep-2p pdf when fitz absent", True)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -547,6 +560,13 @@ def _selfcheck():
     return 0 if not misses else 1
 
 
+PROFILE_MAX_PAGES = {
+    "compact-1p": 1,
+    "deep-2p": 3,
+    "dossier": 4,
+}
+
+
 def main(argv=None):
     args_in = list(sys.argv[1:] if argv is None else argv)
     if "--selfcheck" in args_in:
@@ -554,7 +574,8 @@ def main(argv=None):
 
     ap = argparse.ArgumentParser(description="简历一键 Print + ATS 联合验收")
     ap.add_argument("target")
-    ap.add_argument("--max-pages", type=int, default=1)
+    ap.add_argument("--profile", default="compact-1p", choices=tuple(PROFILE_MAX_PAGES.keys()), help="体裁档位（未显式传 --max-pages 时决定页数上限）")
+    ap.add_argument("--max-pages", type=int, default=None)
     ap.add_argument("--min-font-pt", type=float, default=7.5)
     ap.add_argument("--min-body-font-pt", type=float, default=9.5)
     ap.add_argument("--jd", default="", help="可选目标 JD 文件，用于核对终稿 PDF 关键词覆盖")
@@ -565,10 +586,11 @@ def main(argv=None):
     ap.add_argument("--no-lessons", action="store_true", help="不附带活跃避坑经验提示")
     ap.add_argument("--json", action="store_true")
     ns = ap.parse_args(args_in)
+    max_pages = ns.max_pages if ns.max_pages is not None else PROFILE_MAX_PAGES[ns.profile]
 
     report, rc = run_qa(
         ns.target,
-        max_pages=ns.max_pages,
+        max_pages=max_pages,
         min_font_pt=ns.min_font_pt,
         min_body_font_pt=ns.min_body_font_pt,
         pdf_out=ns.pdf_out,
