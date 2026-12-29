@@ -37,6 +37,8 @@ When in doubt, invoke `Skill("lj-skills")` — the router will detect intent and
 | `/lj-product` | 产品文档 | 直接进入 lj-product-skill |
 | `/lj-proposal` | 生成提案 | 直接进入 lj-proposal-skill |
 | `/lj-career` | 求职一条龙 | 直接进入 lj-career-skill（简历环+面试环） |
+| `/lj-radar` | 技术雷达 | 直接进入 lj-tech-radar（动态选型与成本核验） |
+| `/lj-ui-copy` | UI 微文案审查 | 直接进入 lj-ui-copy-skill（删字测试、信道分离与无障碍回归） |
 | `/lj-save` | 保存进度 | 保存当前诊断状态到本地 |
 | `/lj-restore` | 恢复进度 | 读取上次保存的诊断 |
 | `/lj-report` | 合并报告 | 将多次存档合并成报告 |

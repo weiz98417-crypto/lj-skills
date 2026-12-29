@@ -11,3 +11,4 @@
    - **For accessibility & browser-agent semantics**: Use semantic HTML, `aria-label`, `aria-describedby`, or `sr-only` instead of visible helper text.
    - **For optional user context**: Use progressive disclosure (Tooltip / Popover on hover or click), not always-visible text.
 5. **No invented copy**: Never fabricate marketing fluff, onboarding hints, or decorative footer notes unless explicitly specified in the spec.
+6. **Avoid formulaic numbered packaging labels**: Replace generic numbered buzz-labels with concrete, domain-specific headings; keep numbers only for real specs, thresholds, or counts.

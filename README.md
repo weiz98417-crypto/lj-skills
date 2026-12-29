@@ -1,4 +1,4 @@
-# lj-skills (v2.18.0)
+# lj-skills (v2.19.0)
 
 AI 与行业结合、AI 赋能求职的技能套件。支持 OpenRouter / LiteLLM 动态价格底座、`llms.txt` 文档探测、快慢变量分家、内容级自动探活续期（`atoms_refresh.py`）、SWR 后台无感保鲜（`auto_refresh.py`）、按需本地落地铁证存档（`grounding.py --hydrate`）与跨技能共享经验库。
 
@@ -14,7 +14,7 @@ AI 与行业结合、AI 赋能求职的技能套件。支持 OpenRouter / LiteLL
 | `lj-proposal-skill/` | AI 项目提案与一页纸决策摘要生成 |
 | `lj-tech-radar/` | 共享技术成熟度雷达 |
 | `lj-ui-copy-skill/` | 前端 UI 微文案减法审查（删字测试、信息信道分离、无障碍树复核与 `AGENTS.md` 规则模板） |
-| `commands/` | 斜杠命令入口（`lj-career.md`） |
+| `commands/` | 斜杠命令入口（`lj-career.md`、`lj-efficiency.md`、`lj-industry.md`、`lj-product.md`、`lj-proposal.md`、`lj-radar.md`、`lj-ui-copy.md`、`lj-upgrade.md`） |
 
 ## 文档与安装
 
@@ -44,4 +44,4 @@ python lj-career-skill/scripts/gate.py atoms
 | 行业探针与经济账 | `python lj-industry-skill/scripts/readiness_calc.py probe\|doc-probe\|score\|unit-econ` | CSV/JSON 与 PDF 探针、加权评分、人民币 API vs 私有化一体机摊销临界点 |
 | 企业治理验收包 | `python lj-industry-skill/scripts/governance_pack.py generate\|validate` | 生成并校验 R0–R3 权限矩阵、MCP 审计、Computer Use 禁区与对抗 Eval 契约 |
 | 多宿主提效编译器 | `python lj-efficiency-skill/scripts/scaffold_gen.py compile --host agent\|feishu\|dingtalk\|coze\|dify\|n8n\|python` | 按真实宿主编译 `SKILL.md` / 脚本 / DSL / Excel Eval / 基线追踪器 |
-| UI 反逃逸审查 | `python lj-ui-copy-skill/scripts/gate.py anti-escape --base HEAD` | 检查 diff 中跨行按钮文案膨胀、`13.x–14px` 逃逸与行内噪声注释 |
+| UI 微文案审查与回归 | `python lj-ui-copy-skill/scripts/gate.py scan\|dom\|anti-escape\|inject-agents\|lessons` | Tailwind/AntD/Element/shadcn 规则、AI 凑数编号词、Playwright Aria Snapshot diff、WCAG 2.2 点击区、反逃逸与幂等 `AGENTS.md` 注入 |

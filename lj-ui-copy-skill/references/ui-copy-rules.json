@@ -7,29 +7,50 @@
       "id": "muted-or-small-text",
       "kind": "regex",
       "severity": "candidate",
-      "pattern": "(text-muted-foreground|text-xs\\b|text-\\[1[0-3]px\\]|font-size\\s*:\\s*1[0-3]px|class(?:Name)?=[\"'][^\"']*\\b(?:helper|caption|hint|subtext|subtitle)\\b)",
-      "why": "弱化色或 <=13px 小字是冗余微文案的高频栖息地；此处仅列为待过删字测试的候选，币种/时区/密码规则/不可逆警告等必需提示应保留。"
+      "pattern": "(text-muted-foreground|text-xs\\b|text-\\[(?:1[0-3]px|0\\.(?:625|6875|75|8125)rem)\\]|font-size\\s*:\\s*(?:1[0-3]px|0\\.(?:625|6875|75|8125)rem)|text-(?:slate|gray|zinc|neutral|stone)-[45]00\\b|opacity-(?:60|70)\\b|type=[\"']secondary[\"']|el-text--info\\b|<(?:Form|Card)Description\\b|class(?:Name)?=[\"'][^\"']*\\b(?:helper|caption|hint|subtext|subtitle)\\b)",
+      "why": "弱化色、<=13px / <=0.8125rem 小字或组件库描述节点（AntD secondary、Element Plus info、shadcn Description）是冗余微文案的高频栖息地；此处仅列为待过删字测试的候选，币种/时区/密码规则/不可逆警告等必需提示应保留。"
     },
     {
       "id": "jsx-inline-noise-comment",
       "kind": "regex",
       "severity": "candidate",
-      "pattern": "\\{/\\*\\s*(?:render|show|display|渲染|显示|展示)\\b[^*]{1,60}\\*/\\}",
-      "why": "JSX 内部复述元素功能的行内流水账注释属于“注释污染”；设计意图与业务规则应移到组件顶部 JSDoc 或 TS Prop 注释。"
+      "pattern": "(\\{/\\*\\s*(?:render|show|display|渲染|显示|展示)\\b[^*]{1,60}\\*/\\}|<!--\\s*(?:render|show|display|渲染|显示|展示)\\b[^-]{1,60}-->)",
+      "why": "JSX / HTML / Vue 模板内部复述元素功能的行内流水账注释属于“注释污染”；设计意图与业务规则应移到组件顶部 JSDoc 或 TS Prop 注释。"
     },
     {
       "id": "loose-helper-prop",
       "kind": "regex",
       "severity": "candidate",
-      "pattern": "\\b(helperText|subTitle|subtitle)\\s*\\??\\s*:",
-      "why": "宽松的 helperText / subtitle prop 会诱使后续调用点不断填充冗余小字；若无必要，收敛 API 或改为 infoTooltip 渐进式披露。"
+      "pattern": "(\\b(?:helperText|subTitle|subtitle|helpText|descriptionText)\\s*\\??\\s*:|\\bextra\\s*=\\s*[\"'\\{])",
+      "why": "宽松的 helperText / subtitle prop 或 AntD Form.Item extra 属性会诱使后续调用点不断填充冗余小字；若无必要，收敛 API 或改为 Tooltip 渐进式披露。"
     },
     {
       "id": "redundant-action-helper",
       "kind": "regex",
       "severity": "candidate",
-      "pattern": "(点击后将|点击此按钮|输入关键词搜索|在这里输入您的)",
-      "why": "直接复述按钮或输入框显而易见行为的提示语通常通不过删字测试，应改为清晰标签或直接删除。"
+      "pattern": "(点击后将|点击此按钮|点击(?:左侧|右侧|上方|下方|此处)?[^<>\"'。，\\n]{0,16}(?:查看详情|展开|折叠|收起|切换|跳转)|输入关键词搜索|在这里输入您的|在此输入|查看并管理您的|暂无数据[，,]?\\s*(?:快去|点击|请先)|支持点击(?:展开|折叠|查看)|\\b(?:click here to|click this button to|enter (?:your )?keywords? to search|view and manage your|type here to)\\b)",
+      "why": "直接复述按钮、输入框或空状态显而易见行为的提示语通常通不过删字测试，应改为清晰标签或直接删除。"
+    },
+    {
+      "id": "ai-forced-number-cliche",
+      "kind": "regex",
+      "severity": "info",
+      "pattern": "(?:[二两三四五六七八九十]|10)\\s*(?:大(?:痛点|亮点|优势|特点|核心|模块|能力|场景|价值|功能|维度)|步(?:链路|闭环|事务|方法|流程)|条(?:防线|原则|边界|护栏|规则|红线)|道(?:关|护栏|壁垒|考题|防线)|维(?:报告|评估|度|画像)|态(?:诚实|原则)|类(?:崩溃|问题|场景|痛点)|重(?:保障|防护|校验|护栏))",
+      "why": "凑数编号式包装词容易带来 AI 味，建议改为直指本质的自然中文表达；客观规格与真实体量（如 10 个工作区、100% 溯源）不受影响。"
+    },
+    {
+      "id": "non-semantic-clickable",
+      "kind": "regex",
+      "severity": "candidate",
+      "pattern": "<(?:div|span)\\b[^>]*\\b(?:onClick|@click|v-on:click)\\b",
+      "why": "可点击的 <div> / <span> 缺乏键盘与无障碍树语义，删掉旁边小字后浏览器 Agent 与读屏工具容易失明；优先改为 <button> / <a>，或显式补齐 role、tabIndex 与可访问名称。"
+    },
+    {
+      "id": "icon-button-missing-aria",
+      "kind": "regex",
+      "severity": "candidate",
+      "pattern": "<(?:button|Button|a-button|el-button)\\b(?![^>]*\\b(?:aria-label|aria-labelledby|title)\\b)[^>]*>\\s*(?:<svg\\b[^>]*>.*?</svg>|<[A-Za-z][A-Za-z0-9]*Icon\\b[^>]*\\/?>|<i\\b[^>]*>\\s*</i>)\\s*</(?:button|Button|a-button|el-button)>",
+      "why": "纯图标按钮缺少 aria-label / aria-labelledby 时，删掉周边辅助小字后会在无障碍树中变成无名控件。"
     }
   ]
 }

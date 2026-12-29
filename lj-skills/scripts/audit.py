@@ -382,8 +382,8 @@ def build(args):
     checks.append(Check("措辞规则自检", [py, "lj-skills/scripts/prose_lint.py", "--selfcheck"],
                         min_coverage=10, note="规则文件契约 + 三种判法（清单外的形状一律不判）"))
     checks.append(Check("UI 微文案规则自检", [py, "lj-ui-copy-skill/scripts/gate.py", "--selfcheck"],
-                        min_coverage=8, requires=[os.path.join("lj-ui-copy-skill", "scripts", "gate.py")],
-                        note="规则契约 + 候选定位与干净 ARIA 夹具（不挂全局 hook）"))
+                        min_coverage=20, requires=[os.path.join("lj-ui-copy-skill", "scripts", "gate.py")],
+                        note="规则契约、Tailwind/AntD/Element/shadcn、凑数编号词、<script> 隔离、Aria diff、反逃逸、inject-agents 与 lessons（不挂全局 hook）"))
     for sk in ATOM_SKILLS:
         # 下限按 ATOM_FLOORS 分档：efficiency 静态层已剥离快变价格至 stack_sync.py（下限 25），
         # industry / proposal 维持 200 —— 层被误截短/文件被移走时仍会红。

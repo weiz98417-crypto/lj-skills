@@ -1,10 +1,10 @@
-# lj-skills · AI 提效与落地技能套件 v2.18.0
+# lj-skills · AI 提效与落地技能套件 v2.19.0
 
 > 不知道自己行业该做什么 AI？先做诊断，再出方案，最后写一页纸给领导批——全在这套工具里。
 > 今天做到一半，明天 `/lj-restore` 接着做。
 > 用户求职：简历一条龙 + 面试教练,`/lj-career`。
 >
-> **现状 v2.18.0**：`lj-tech-radar` 升级为独立选型工作台（10 槽位 `2026-12-29` 目录含 Agent 框架/统一模型与 MCP 网关/OTel GenAI 可观测 + `radar_cli.py` 提供 `compare` 缺数不造分矩阵、`cost-matrix` 混合路由与私有化拐点、`poc-kit` 一票否决 A4 PDF、`render-adr`、`export-handoff` + `gate.py lessons` 经验库）· `lj-career-skill` 深度升级（`tailor-resume` 单一主档案多视图、`deep-2p`/`dossier`/脱敏 MD、`scan-project` AST 扫仓、`benchmark-numbers` 实时成本反算与逐数确认单、`resume_qa.py` Print+ATS 验收与 `357` 条原子/`1954` 个 `cite` 指针）· SWR 后台无感自动保鲜 + 内容级自动探活续期 + 动态价格底座 + `lj-proposal-skill` / `lj-product-skill` / `lj-efficiency-skill` / `lj-industry-skill` 全链路确定性工具。
+> **现状 v2.19.0**：`lj-ui-copy-skill` 全面升级（新增 `/lj-ui-copy` 入口、7 条规则覆盖 Tailwind/rem、AntD/Element Plus/shadcn、中英文交互废话、无名图标按钮、非语义点击元素与 `info` 级 AI 凑数编号词；`<style>`/`<script>` 隔离、`scan --diff --staged/--base`、Playwright `dom` 小字清单/无名控件/WCAG 2.2 `24×24px`/Aria Snapshot 前后 diff、`anti-escape` 扩面、幂等 `inject-agents` 与 `gate.py lessons`）· `lj-tech-radar` 独立选型工作台（10 槽位 `2026-12-29` 目录 + `radar_cli.py`）· `lj-career-skill` 深度升级（`tailor-resume`、`deep-2p`/`dossier`、`scan-project` AST 扫仓、`benchmark-numbers`、`resume_qa.py`）· SWR 后台无感自动保鲜 + 内容级自动探活续期 + 动态价格底座 + `lj-proposal-skill` / `lj-product-skill` / `lj-efficiency-skill` / `lj-industry-skill` 全链路确定性工具。
 
 ---
 
@@ -32,6 +32,7 @@ lj-ui-copy-skill/        ← UI 微文案减法审查（Critic Pass）
 | `/lj-product` | 产品文档——全套规划文档 边做边教 |
 | `/lj-career` | 求职一条龙——简历指导/制作/优化 + 面试教练 |
 | `/lj-radar` | 技术成熟度雷达与动态选型核验 |
+| `/lj-ui-copy` | 前端 UI 微文案减法审查与无障碍树回归 |
 | `/lj-upgrade` | 检查、安全更新或回滚 lj-skills 技能套件 |
 | `/lj-save` | 保存进度 |
 | `/lj-restore` | 继续上次的诊断 |

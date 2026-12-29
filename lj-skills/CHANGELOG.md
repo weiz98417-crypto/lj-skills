@@ -1,5 +1,21 @@
 # lj-skills 更新日志
 
+## v2.19.0（2026-12-29）
+
+将 `lj-ui-copy-skill` 升级到 `2026-12-29` 前端与无障碍工程实践标准：补齐 `/lj-ui-copy` 入口、扩充规则（含 `info` 级 AI 凑数编号词）、升级运行态 `dom` 为 Playwright Aria Snapshot 前后 diff 与 WCAG 2.2 点击区检查、增强反逃逸检测，并接入幂等 `inject-agents` 与共享经验库。
+
+### 改动
+
+- **扩充静态扫描规则（`lj-ui-copy-skill/references/ui-copy-rules.json`）**：
+  - 规则由 4 条扩至 7 条，覆盖 Tailwind 中性色/透明度/`rem` 小字、Ant Design（`type="secondary"`、`extra=`）、Element Plus（`el-text--info`）、shadcn `<FormDescription>`/`<CardDescription>`、中英文高频 AI 交互废话、HTML/Vue 行内流水账注释、非语义可点击 `<div>`/`<span>`、缺少 `aria-label` 的纯图标按钮；
+  - 新增 `ai-forced-number-cliche`（`info` 级），提示标题/卡片里的凑数编号包装词（如「四大痛点」「五步事务链路」），不影响客观规格与真实体量。
+- **升级 `lj-ui-copy-skill/scripts/gate.py`**：
+  - `scan`：HTML/Vue/Svelte 同时隔离 `<style>` 与 `<script>` 块并保留精确行号；新增 `--base <ref>`、`--staged` 与 `--no-info` 参数，输出携带 `[rule_id:severity]`；
+  - `dom`：跳过 `.sr-only` 视觉隐藏节点；输出具体小字原文清单（`--list-small`）；新增无名交互控件与 WCAG 2.2 `< 24×24px` 点击目标探测（按规范放行正文行内 `<a>`）；新增 `--save-aria` 与 `--compare-aria` 实现基于多重集的 Aria Snapshot YAML 语义回归 diff；
+  - `anti-escape`：覆盖 `<button>`/`<Button>`/`<el-button>`/`<a-button>`/`<a>` 多行超长文案、原生 `title="..."` 属性倾倒、HTML 流水账注释、`text-xs` 提档 `text-sm` 与 `--staged`；
+  - 新增幂等 `inject-agents`（起止标记块自动更新、`--dry-run` 与 `200` 行预算检查）与 `lessons` 共享经验库透传；自检扩至 `20+` 项（含正反夹具）。
+- **新增入口与文档同步**：新增 `commands/lj-ui-copy.md`；更新 `references/agents-rules-zh.md`、`agents-rules-en.md`、`deletion-test.md`、`SKILL.md`、`README.md`、`lj-skills/SKILL.md`、`lj-skills/scripts/audit.py`（`UI 微文案规则自检` 下限升至 `20`）与 `build-plugin.py` 版本号。
+
 ## v2.18.0（2026-12-29）
 
 将 `lj-tech-radar` 升级为独立可交付的技术选型工作台：补齐 `2026-12-29` 核心能力槽位、新增 `radar_cli.py`（加权决策矩阵、实时成本与混合路由/私有化拐点、POC 一票否决决策卡、ADR 与 `handoff-1` 交接），并接入共享经验库。
