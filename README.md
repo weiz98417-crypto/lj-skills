@@ -1,47 +1,58 @@
-# lj-skills (v2.19.0)
+# lj-skills (v3.0.0)
 
-AI 与行业结合、AI 赋能求职的技能套件。支持 OpenRouter / LiteLLM 动态价格底座、`llms.txt` 文档探测、快慢变量分家、内容级自动探活续期（`atoms_refresh.py`）、SWR 后台无感保鲜（`auto_refresh.py`）、按需本地落地铁证存档（`grounding.py --hydrate`）与跨技能共享经验库。
+一套帮你**用 AI 提效、做产品、写立项、做选型、找工作、审界面**的实战技能包。
 
-## 套件目录
+装好后直接用自然语言提问，或者敲对应的斜杠命令就行——不确定用哪个，直接输 `/lj` 说出你的问题，它会自动帮你转到对应的工具。
 
-| 目录 | 说明 |
-|---|---|
-| `lj-skills/` | 统一调度器、共享参考、打包与体检脚本、更新日志与 ADR |
-| `lj-career-skill/` | 求职自助教练（简历环 + 面试环，主张—证据账本贯通） |
-| `lj-efficiency-skill/` | 个人与团队工作流 AI 提效诊断与架构方案 |
-| `lj-industry-skill/` | 垂直行业 AI 落地诊断与场景建议 |
-| `lj-product-skill/` | 产品全生命周期文档教练 |
-| `lj-proposal-skill/` | AI 项目提案与一页纸决策摘要生成 |
-| `lj-tech-radar/` | 共享技术成熟度雷达 |
-| `lj-ui-copy-skill/` | 前端 UI 微文案减法审查（删字测试、信息信道分离、无障碍树复核与 `AGENTS.md` 规则模板） |
-| `commands/` | 斜杠命令入口（`lj-career.md`、`lj-efficiency.md`、`lj-industry.md`、`lj-product.md`、`lj-proposal.md`、`lj-radar.md`、`lj-ui-copy.md`、`lj-upgrade.md`） |
+## 你能用它做什么
 
-## 文档与安装
+| 遇到什么事 | 输入命令 | 它帮你交付什么 |
+|---|---|---|
+| **每天重复工作太耗时，想用 AI 省时间** | `/lj-efficiency` | 帮你拆解工作流、挑出最值得改造的环节，直接生成可导入**飞书、钉钉、扣子、Dify、n8n** 或本机运行的现成模板和脚本，不用对着建议自己从零搭 |
+| **公司想上 AI，但怕踩坑、花冤枉钱** | `/lj-industry` | 先摸清业务和数据底子，直接告诉你哪个场景值得先做、哪个千万别碰；帮你算清「买 API」和「私有化部署」的成本账，同时给出一套权限边界与上线验收清单 |
+| **有产品想法，想快速出原型或成套文档** | `/lj-product` | 两种模式自由切换：**直接交付**（出可点击的网页原型 + 开发能直接照着做的规格文档 + 验收标准），或者**边做边教**带你一步步写完整套产品文档 |
+| **方案想好了，要写材料找领导要预算** | `/lj-proposal` | 把技术方案翻译成老板关心的业务账（花多少、省多少、多久回本、什么时候止损），先导出一页 **A4 决策汇报 PDF**，再附完整立项报告和领导最可能挑刺的应对话术（支持国企口径） |
+| **要改简历、准备 AI 岗位面试** | `/lj-career` | 一份个人经历底稿，按不同岗位 JD 自动裁剪成精简一页版、深度两页版或项目说明书；支持扫描代码仓库挖亮点、逐条核实数字不注水、自动查排版和招聘系统解析；面试按简历薄弱点出题，支持点评训练、全真模拟和错题变式复练 |
+| **大模型和工具天天变，纠结选 A 还是选 B** | `/lj-radar` | 实时核查开源活跃度、官方文档与国内主流模型最新价格，算出不同用法下的真实月度成本，给出一份带止损线的选型对比表、试用验收单和技术决策记录 |
+| **AI 写的前端界面废话小字太多** | `/lj-ui-copy` | 逐条审查多余的解释小字、重复提示和凑数标题，精简文案的同时用浏览器核对确保键盘操作和无障碍语义不丢，还能一键把规范写进项目的 `AGENTS.md` 防止以后再乱加 |
+| **不确定用哪个 / 想更新套件** | `/lj` · `/lj-upgrade` | `/lj` 按你的问题自动分流；`/lj-upgrade` 检查新版、安全更新或一键回滚 |
 
-- 套件总览与命令说明：[lj-skills/README.md](lj-skills/README.md)
-- 安装与 hooks 接线：[lj-skills/docs/INSTALL.md](lj-skills/docs/INSTALL.md)
-- 更新日志：[lj-skills/CHANGELOG.md](lj-skills/CHANGELOG.md)
+## 为什么和一般提示词不太一样
 
-## 安装后自检
+- **不靠拍脑袋编数据**：主流模型价格、开源工具活跃度和行业资料都会联网核验，查不到的会直接标明「待核实」，不硬编数字。
+- **能直接交付成品**：不止给文字建议，而是尽量输出能直接用的文件——可运行的自动化脚本、可点击的网页原型、可直接打印的 A4 汇报 PDF、排版验收通过的简历 PDF。
+- **跨环节不用重复粘贴**：前面做完的诊断和选型结果，切到写立项提案或写产品文档时可以直接带过去，数据口径前后一致。
+- **越用越顺手**：在不同项目里踩过的坑会单独存成经验记录，下一次遇到同类场景自动提醒避坑。
+
+## 快速安装与更新
+
+只需要本机有 Python 3，核心功能不依赖第三方包（导出 PDF 或检查网页界面时会自动调用本机 Edge/Chrome）。
 
 ```bash
-python lj-skills/scripts/audit.py
-python lj-skills/scripts/atoms_query.py --selfcheck
-python lj-career-skill/scripts/gate.py atoms
+# 同步最新技能包和斜杠命令到本机（自动校验文件完整性，失败自动回滚）
+python lj-skills/scripts/upgrade.py apply --no-pull
+
+# 检查本机安装状态是否一致
+python lj-skills/scripts/upgrade.py verify-lock
 ```
 
-## 常用确定性工具
+更多安装细节（如开启自动拦截规则）见 [安装说明](lj-skills/docs/INSTALL.md)，每个技能的详细用法见 [套件使用手册](lj-skills/README.md)，各版本改动见 [更新日志](lj-skills/CHANGELOG.md)。
 
-| 工具 | 命令 | 说明 |
-|---|---|---|
-| 原子两段式检索 | `python <skill>/scripts/gate.py query search --q "<关键词>" --limit 5` | 适用 `proposal` / `industry` / `efficiency` / `career`，含 `catalog` / `get` / `stats` |
-| 跨线无损交接 | `python lj-skills/scripts/handoff.py export --from industry --to proposal` | 导出带合法 `atom_ids`、雷达快照、成本与缺口的 JSON 交接包 |
-| 动态技术栈与选型雷达 | `python lj-tech-radar/scripts/stack_sync.py` / `radar_cli.py` | 10 槽位实时活态与价格同步、加权选型矩阵、混合路由与私有化拐点、POC 验收 PDF、ADR 与 `handoff-1` 交接 |
-| 雷达并发核验 | `python lj-tech-radar/scripts/data_sources.py batch github:vllm-project/vllm pypi:torch eol:kubernetes --json` | 并发拉取开源活跃度、包版本、EOL 与定价 |
-| 立项 ROI 与 PDF | `python lj-proposal-skill/scripts/roi_calc.py` / `export_pdf.py` | 统一口径三场景与敏感性测算 + A4 打印 HTML/PDF 导出 |
-| 简历与求职工作台 | `python lj-career-skill/scripts/career_cli.py` / `resume_qa.py` / `retry_scheduler.py` | JD 审计、AST 扫仓、数字核查与实时成本反算、单一主档案裁剪（`compact-1p`/`deep-2p`/`dossier`/脱敏 MD）、Print+ATS 验收与复练调度 |
-| 产品跨平台 CLI | `python lj-product-skill/scripts/product_cli.py progress\|impact\|check-refs` | Windows/macOS/Linux 通用项目脚手架与上游变更影响分析 |
-| 行业探针与经济账 | `python lj-industry-skill/scripts/readiness_calc.py probe\|doc-probe\|score\|unit-econ` | CSV/JSON 与 PDF 探针、加权评分、人民币 API vs 私有化一体机摊销临界点 |
-| 企业治理验收包 | `python lj-industry-skill/scripts/governance_pack.py generate\|validate` | 生成并校验 R0–R3 权限矩阵、MCP 审计、Computer Use 禁区与对抗 Eval 契约 |
-| 多宿主提效编译器 | `python lj-efficiency-skill/scripts/scaffold_gen.py compile --host agent\|feishu\|dingtalk\|coze\|dify\|n8n\|python` | 按真实宿主编译 `SKILL.md` / 脚本 / DSL / Excel Eval / 基线追踪器 |
-| UI 微文案审查与回归 | `python lj-ui-copy-skill/scripts/gate.py scan\|dom\|anti-escape\|inject-agents\|lessons` | Tailwind/AntD/Element/shadcn 规则、AI 凑数编号词、Playwright Aria Snapshot diff、WCAG 2.2 点击区、反逃逸与幂等 `AGENTS.md` 注入 |
+---
+
+<details>
+<summary>开发者与维护者：底层脚本与体检命令</summary>
+
+- **全量体检**：`python lj-skills/scripts/audit.py`（42 项自检、原文回指、规范与措辞核查）
+- **双运行时打包与核验**：`python lj-skills/scripts/build-plugin.py build --runtime both` 与 `verify`
+- **各线确定性 CLI**：
+  - 检索与保鲜：`atoms_query.py` / `atoms_refresh.py` / `auto_refresh.py` / `grounding.py` / `handoff.py` / `lessons_store.py`
+  - 提效：`lj-efficiency-skill/scripts/scaffold_gen.py`
+  - 行业：`lj-industry-skill/scripts/readiness_calc.py`、`governance_pack.py`
+  - 产品：`lj-product-skill/scripts/product_cli.py`
+  - 提案：`lj-proposal-skill/scripts/proposal_cli.py`、`roi_calc.py`、`export_pdf.py`
+  - 求职：`lj-career-skill/scripts/career_cli.py`、`resume_qa.py`、`retry_scheduler.py`
+  - 雷达：`lj-tech-radar/scripts/stack_sync.py`、`radar_cli.py`、`data_sources.py`
+  - UI 审查：`lj-ui-copy-skill/scripts/gate.py`
+
+</details>
