@@ -458,9 +458,9 @@ def _selfcheck():
     _ind_entry, ind_files = _line_files("industry")
     ok("industry includes private atoms.jsonl",
        any(f.replace("\\", "/").endswith("user-knowledge-base/atoms.jsonl") for f in ind_files))
-    # Career track filter sanity
+    # Career track filter sanity（v2.16.0 追加 Q31–Q32 后 ai-application bank_question 至少 32 条）
     ctot, cp = query_atoms("career", track="ai-application", kind="bank_question", limit=5)
-    ok("career track+kind filter", ctot == 30 and len(cp) == 5)
+    ok("career track+kind filter", ctot >= 32 and len(cp) == 5)
     # Money parser handles parenthesized units like 427.000000(万元)
     ok("money parser unit conversion and parens",
        _extract_amounts_wan("1.5亿元，200万元，50000元，427.000000(万元)") == [15000.0, 200.0, 5.0, 427.0])

@@ -31,9 +31,10 @@ description: 求职自助教练(简历+面试一条龙)。简历环:证据还原
 | 模式 | 触发 | 规则 |
 |---|---|---|
 | **证据还原** | 用户贴 AI 编程对话/项目记录 | `evidence-chain.md` 九段链,分清个人/团队/AI 动作,写回账本 |
-| **指导 guide** | 要定位/改写/摘要/开场白 | `resume-guide.md` 五段式改写 + 强动词审计 + 三条诚实路径;建议写法套 `bullet-phrases.md` 句式素材库(占位数字必须换真实口径或标【待补】) |
-| **制作 make** | 要简历文件 HTML | `resume-make.md`:复制模板(默认 `templates/01-blue-line.html`,18 套可选一览)→ 用户副本,只消费"已确认"主张,交付前跑一键 Print QA `python scripts/resume_qa.py <简历.html> --max-pages 1 --record-lessons`(导出 PDF + 核页数/末页填充/最小字号 + `print_clean.py` 禁词检查须 exit 0,失败项自动沉淀至共享经验库) |
+| **指导 guide** | 要定位/改写/摘要/开场白 | `resume-guide.md` 五段式改写 + 强动词审计 + 三条诚实路径;建议写法套 `bullet-phrases.md` 句式素材库(占位数字必须换真实口径或标【待补】)。先跑 `python scripts/career_cli.py jd-audit --jd <JD> --resume <简历> [--claims ~/.lj-skills/state-claims.json]` 确定性扫描技能缺口、强动词落账与时间线断档 |
+| **制作 make** | 要简历文件 HTML/PDF | `resume-make.md`:优先用 `python scripts/career_cli.py render-resume --data <resume.json> --template 01 --claims ~/.lj-skills/state-claims.json --out <简历.html> --export-pdf <简历.pdf>` 机械渲染只读母版（默认拦非`已确认`主张与示例残留），交付前跑 **Print + ATS 联合验收** `python scripts/resume_qa.py <简历.html> --max-pages 1 --jd <JD> --record-lessons`（核页数、正文 `>= 9.5pt` / 全局 `>= 7.5pt` 双档字号、禁词、示例残留、双栏阅读流与 JD 终稿覆盖，exit 0 为合格）；单页作品集附件用 `career_cli.py render-portfolio` 生成并同走 QA |
 | **优化 polish** | 已有简历被审计/要改强 | 逐条强主张过账本状态机,只给三条路径(补事实/补知识/降表述),不动"待确认"进成稿 |
+| **跨线导入 handoff** | 从产品/提效/提案线转入 | `python scripts/career_cli.py import-handoff --handoff <handoff.json> --write` 无损导入为 `待确认` 候选条目（须经九段证据链切分个人/AI 边界后才可确认） |
 
 ## 面试环 B(熟悉 v2 的拟真对话,增强为四模式)
 
@@ -42,7 +43,7 @@ description: 求职自助教练(简历+面试一条龙)。简历环:证据还原
 按 `references/entrance.md` 执行:
 1. 判定方向档(公司名→特例或落档;无公司名→只问**一个选择题**:大厂/中小/小微/不确定)
 2. 判定岗位类(五类+通用兜底,给一句依据);**非技术域岗位(公务员/事业单位/教师编/柜员等)走 `entrance.md` 的域外分支**:一句讲清题库按 AI/技术岗准备、只练通用结构化表达,不抽 AI 题或 tech-questions 冒充该领域真题,也不假装有该领域评分口径(国企/运营商的技术岗仍按正常岗位类走,别整个判成域外)
-3. **加载题库**:按判定结果读 `references/role-tracks/ai-algorithm.md`、`references/role-tracks/ai-application.md`、`references/role-tracks/ai-product.md`、`references/role-tracks/ai-solution.md`、`references/role-tracks/data.md`(五选一);传统研发兜底读 `references/tech-questions.md`。出题必须从题库选,不即兴编题。题库给**题干骨架**;`references/real-interviews/followup-chains.md` 给**面试官真实怎么往下追**,`references/real-interviews/new-points-2026.md` 补 2026 才成型的工程化考点——用户背的是旧八股时,新考点就是最可能挂的地方
+3. **加载题库**:按判定结果读 `references/role-tracks/ai-algorithm.md`、`references/role-tracks/ai-application.md`、`references/role-tracks/ai-product.md`、`references/role-tracks/ai-solution.md`、`references/role-tracks/data.md`(五选一);传统研发兜底读 `references/tech-questions.md`。出题必须从题库选,不即兴编题。题库给**题干骨架**;`references/real-interviews/followup-chains.md` 给**面试官真实怎么往下追**(含 2026 Q4 作品集质询、评测校准、信创算力账与推理缓存降本自建补盲链),`references/real-interviews/new-points-2026.md` 补 2026 工程化考点(18 条)——用户背的是旧八股时,新考点就是最可能挂的地方
 4. **先检索后断言**:命中公司特例/进入预测题集时,先 anysearch 检索最新面经与行业现状(计数入 state-career.json `tool_call_counts.search`),并把 `search_required` 置 true(validate 验收本场 ≥1 次检索);验证不可用则标注
 5. 输出**匹配度报告**(JD 每项:满足/部分/缺失+证据)+ **破绽点清单**(entrance.md 六类,全部标记为必考题;再叠加账本 `risk_notes`/`boundary` 中未确认项)。"证据"只能引**用户本次会话里实际说过的话**,逐字能回指到某一轮;来自别处的背景(第三方档案、你自己推断的、用户没出口的)一律标"待你确认",不加引号、不写成"你说过"——一旦替用户造出一句"原文",整份报告的可信度就跟着一起废。清单里的风险要落到**真实发生过的事**——对照 `references/real-interviews/attrition-real.md` 的失分类型说清"这类人通常死在哪一问",比"这里要再准备一下"有用得多;命中字节/阿里/腾讯/蚂蚁/快手/小红书/初创时,用 `references/real-interviews/company-profiles-real.md` 校准该公司考法
 6. 加载用户档案(第二次进场):开场提示上次薄弱项/死在哪类追问;"上次没接住的从复练队列出题"(`references/retry.md`，可用 `python scripts/retry_scheduler.py --record-lessons` 按失分频次与间隔重复计算优先级并沉淀高频塌陷经验);查题库/判分锚优先用 `python scripts/gate.py query search --track <岗位> --q "<词>" --limit 5`
@@ -57,7 +58,7 @@ description: 求职自助教练(简历+面试一条龙)。简历环:证据还原
 |---|---|---|
 | **训练**(默认) | 10 题序逐题发问 → 即时点评(scoring.md)→ 分层追问 → 下一题 | 日常练习 |
 | **全真模拟** | deferred:中途零点评,承接受问,死亡链记账,结束输出四象限复盘 | 考前模拟 |
-| **预测题集**(原整卷升级) | 一次 15-20 题,题源=破绽点+JD 高频词+能力矩阵;每题标**来源/考察意图/应覆盖事实/下一层追问** | 考前刷题,可打印自测 |
+| **预测题集**(原整卷升级) | 一次 15-20 题,题源=破绽点+JD 高频词+能力矩阵;每题标**来源/考察意图/应覆盖事实/下一层追问**；可用 `python scripts/career_cli.py render-battlecard --jd <JD> --resume <简历> --claims ~/.lj-skills/state-claims.json --state ~/.lj-skills/state-career.json --out battlecard.html --export-pdf battlecard.pdf` 生成可打印战前作战卡 | 考前刷题,可打印自测 |
 | **复练** | 从档案 `retry_queue` 出变体题(变体/反事实/故障/压缩/口径/证据六类,`retry.md` 不机械重问;换轴才算变体,同轴换说法不算) | 弱项闭环 |
 
 ### 每题流程(训练/全真共用)

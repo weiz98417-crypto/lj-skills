@@ -77,7 +77,7 @@ ATOM_FLOORS = {
 # 这一档只挡「一条都没打却报绿」，不冒充规模承诺。
 LINK_FLOOR = 20
 CITE_LAYERS = [("lj-career-skill 引用层", ["lj-career-skill/scripts/gate.py", "atoms",
-                                          "--references", "lj-career-skill/references"], 1500)]
+                                          "--references", "lj-career-skill/references"], 1850)]
 GROUND_SKILLS = ["proposal", "efficiency", "industry"]
 GATES = ["lj-efficiency-skill", "lj-industry-skill", "lj-product-skill", "lj-proposal-skill",
          "lj-career-skill", "lj-tech-radar"]
@@ -336,8 +336,10 @@ def build(args):
                         min_coverage=12, note="高管版/简洁版 A4 排版、KPI 提取与安全链接白名单"))
     checks.append(Check("proposal_cli 自检", [py, "lj-proposal-skill/scripts/proposal_cli.py", "--selfcheck"],
                         min_coverage=13, note="无损 handoff 承接、roi-input 透传、归一化财务真值核对、国企双账与经验库"))
+    checks.append(Check("career_cli 自检", [py, "lj-career-skill/scripts/career_cli.py", "--selfcheck"],
+                        min_coverage=15, note="JD 匹配与破绽扫描、账本门禁简历渲染、handoff 导入、作品集单页卡与战前作战卡"))
     checks.append(Check("resume_qa 自检", [py, "lj-career-skill/scripts/resume_qa.py", "--selfcheck"],
-                        min_coverage=5, note="禁词联合验收与经验库联动"))
+                        min_coverage=11, note="双档字号、禁词与示例残留拦截、ATS 阅读流/JD 覆盖及经验库联动"))
     checks.append(Check("retry_scheduler 自检", [py, "lj-career-skill/scripts/retry_scheduler.py", "--selfcheck"],
                         min_coverage=9, note="retry.md 契约对齐、verified 排除、防同轴与经验库联动"))
     checks.append(Check("product_cli 自检", [py, "lj-product-skill/scripts/product_cli.py", "--selfcheck"],

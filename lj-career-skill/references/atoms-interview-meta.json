@@ -769,6 +769,24 @@
     "source.self_authored",
     true
    ]
+  ],
+  "license-23": [
+   [
+    "source.license",
+    "suite-owned（2026 Q4 自建补盲，无外部语料冒充）"
+   ],
+   [
+    "source.origin",
+    "self_authored"
+   ],
+   [
+    "source.self_authored",
+    true
+   ],
+   [
+    "source.snapshot_generated_at",
+    "2026-12-29"
+   ]
   ]
  },
  "marker_blocks": {
@@ -962,6 +980,24 @@
    [
     "<marker>",
     "追问："
+   ]
+  ],
+  "marker-33": [
+   [
+    "<marker>",
+    "追问1："
+   ]
+  ],
+  "marker-34": [
+   [
+    "<marker>",
+    "追问2："
+   ]
+  ],
+  "marker-35": [
+   [
+    "<marker>",
+    "追问3："
    ]
   ]
  },
@@ -1862,6 +1898,12 @@
      "text": "JD 解析要点(参考 Job-Description-Parser 方法,该库 MIT)"
     }
    ]
+  ],
+  "provenance-18": [
+   [
+    "provenance_statement",
+    "2026-12-29 套件基于国内 AI 招聘趋势自建补盲（非外部一手面经实录，仅作考法与判分锚点）"
+   ]
   ]
  },
  "purpose": "atoms-interview.jsonl 的共用块仓库：判分规则 / 许可声明 / 来源说明 / 部分归属 / 追问标签各只在这里存一份，原子文件每条只留自己真正不同的字段加一个指向这里的指针。",
@@ -2472,6 +2514,12 @@
      },
      "rule_verbatim": "别把 reference 讲成高频真题。"
     }
+   ]
+  ],
+  "rules-11": [
+   [
+    "expiry.source_type_rule",
+    "self_authored 补盲条目不得冒充大厂一手真题；引用时须标注自建口径与日期 2026-12-29"
    ]
   ]
  }

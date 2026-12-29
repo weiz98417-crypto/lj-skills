@@ -30,4 +30,12 @@
 - 原始素材按 commit 存在 `lj-career-skill-workspace/sources/agent-interview-hub/`，本层是从它压缩出来的二次产物。
 - 刷新做法：重新拉取上游 → 比对 `data/interviews.json` 的 `generated_at` → 只增量更新变化的链与考点，保留各自出处日期。运行时的实时检索（`lj-tech-radar` / anysearch）负责补"这一周的新题"，本层负责稳定的结构化底盘。
 
+## 2026 Q4 自建补盲增量（2026-12-29）
+
+- 为补齐 `ai-product` / `ai-solution` 盲区与跨岗作品集现场质询需求，于各文件末尾纯追加（不改旧行号、不破坏原有 `cite`）：
+  - `new-points-2026.md`：新增 4 条（现共 `18` 条），覆盖作品集现场质询、推理/快模型分层路由与 Prompt Caching、Spec-Driven 原型交付与评测契约、政企信创私有化部署账与多 Agent 权限隔离。
+  - `followup-chains.md`：新增 4 条追问链（现共 `22` 条），覆盖作品集现场质询、AI 产品评测校准与离线/线上背离归因、政企私有化算力账与 90 天分期防烂尾、推理模型思考档位与前缀缓存降本。
+  - `role-tracks/`：末尾纯追加 `ai-product`（`B21`–`B24`）、`ai-solution`（`T21`–`T24`）、`ai-application`（`Q31`–`Q32`）、`ai-algorithm`（`Q29`–`Q30`）、`data`（`T21`–`T22`）。
+- 全部补盲条目均标注 `source_type=self_authored` 与日期 `2026-12-29`（`suite-owned` 自建，非外部一手面经实录），使用时须照实说明来源级别，不得冒充某大厂原题。
+
 授权与来源清单见 `ATTRIBUTION.md`。

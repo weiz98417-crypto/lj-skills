@@ -26,19 +26,21 @@
 
 1. 盘点姓名/联系方式/城市/教育(时间/GPA/课程/奖项)/工作与项目(公司/岗位/时间/职责/技术栈/结果)/技能/目标岗位/输出要求
 2. 从账本读"已确认 + 适用当前岗"主张落稿;无账本时先按 `resume-guide.md` 走一遍
-3. 复制模板(默认 01)→ 替换 `<main>` 全部示例内容 → 替换照片(src 为空则显示占位框,上传后正常;放同目录换成本人照片)
-4. 用户有真实照片则换上(提醒:照片比例要正常);没有就用占位并提醒替换
-5. 参照`resume-make` QA 清单自检
+3. 优先用确定性工作台生成：`python scripts/career_cli.py render-resume --data <resume.json> --template 01 --claims ~/.lj-skills/state-claims.json --out 姓名-岗位-简历.html --export-pdf 姓名-岗位-简历.pdf`（保留母版样式、自动移除预览类与示例证件照、硬拦截未确认 `claim_id` 与示例残留）。手工复制模板时同样只读母版，不直接改。
+4. 涉及代表作展示时，额外生成 A4 单页作品集附件：`python scripts/career_cli.py render-portfolio --data <portfolio.json> --claims ~/.lj-skills/state-claims.json --out 姓名-作品集.html --export-pdf 姓名-作品集.pdf`。
+5. 用户有真实照片则换上(提醒:照片比例要正常);没有就省略照片位（绝不保留 `fictional-resume-photo.png`）
+6. 跑 Print + ATS 联合 QA：`python scripts/resume_qa.py 姓名-岗位-简历.html --max-pages 1 --min-body-font-pt 9.5 --min-font-pt 7.5 --jd <JD> --record-lessons`
 
-## Print QA 清单(交付前必查)
+## Print + ATS 联合 QA 清单(交付前必查)
 
 - A4 尺寸、分页稳定,无多余空白页;非末页先填实
+- **双档字号**：正文 P20 字号 `>= 9.5pt`，全局辅助标签最小字号 `>= 7.5pt`
+- **ATS 阅读流**：大厂机筛通道优先单栏模板（如 `01`/`02`/`04`/`06`/`10`）；若选用侧栏/双栏（`05`/`08`/`13`/`14`/`16`），须查验 `resume_qa.py` 跨栏跳变告警并实测复制出的文本顺序；同时核验邮箱/手机号可正则抽取及 `--jd` 终稿关键词命中率
 - 长姓名/邮箱/长链接/项目标题不溢出不遮挡;链接去掉追踪参数
-- 照片比例正常,无拉伸压缩
-- 弹窗/编辑提示/占位框在打印时隐藏
+- 照片比例正常,无拉伸压缩；模板示例文字（`示例科技公司`/`sample@example.com` 等）命中即阻断
 - 中文字体可读;背景色开启后正常、关闭后仍可读
 - 文字可选中、可复制(绝不能把截图当简历)
-- **打印正文禁词**:导出 PDF 后跑 `python scripts/print_clean.py <那份.pdf>`,必须 exit 0。命中说明你把本该只在对话里出现的话(补齐前不写、未进账本、以毕业证为准、删本行…)当成简历内容印了出去,从正文删掉再跑一遍。脚本输出留成 QA 产物。
+- **打印正文禁词**:导出 PDF 后跑 `python scripts/resume_qa.py <那份.pdf>`（内含 `print_clean.py`）,必须 exit 0。命中说明你把本该只在对话里出现的话(补齐前不写、未进账本、以毕业证为准、删本行…)当成简历内容印了出去,从正文删掉再跑一遍。脚本输出留成 QA 产物。
 
 可用浏览器打印预览检查;打不开浏览器时写明"未完成自动 QA"并给人工检查步骤。禁词检查没有 PDF 时可退到 HTML 模式,但它不模拟 `@media print`,结论以 PDF 为准。
 

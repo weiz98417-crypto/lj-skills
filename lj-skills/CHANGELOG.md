@@ -1,5 +1,26 @@
 # lj-skills 更新日志
 
+## v2.16.0（2026-12-29）
+
+全面升级 `lj-career-skill`：新增确定性求职工作台 `career_cli.py`、将 `resume_qa.py` 扩展为 Print + ATS 联合验收，并补齐 2026 Q4 岗位考纲与追问链。
+
+### 改动
+
+- **确定性求职工作台（`lj-career-skill/scripts/career_cli.py`）**：
+  - `jd-audit`：基于 2026 AI 词典输出 JD 关键词覆盖率、推荐岗位类及标题/动作背离告警、强动词落账核对、时间线断档/在职时长识别与必考破绽点清单；
+  - `render-resume`：按结构化 JSON 套用 18 套只读母版机械渲染（覆盖单栏、`layout-sidebar`、`layout-two-column`），默认移除 `design-preview` 与示例证件照，硬拦截未确认 `claim_id` 与模板演示残留，支持直出 PDF；
+  - `import-handoff`：无损消费上游 `product` / `efficiency` / `proposal` 的 `handoff-1` 交接包，幂等写入 `state-claims.json` 为 `待确认` 候选条目（绝不降级已有 `已确认` 记录）；
+  - `render-portfolio` 与 `render-battlecard`：生成可打印 A4 单页作品集项目卡（含链接协议白名单与架构/指标/故障表）及融合破绽点、题库追问、优先复练与确认口径的考前战前作战卡；
+  - 新增自检 `17` 项（接入 `audit.py`）。
+- **Print + ATS 联合验收（`lj-career-skill/scripts/resume_qa.py`）**：
+  - 新增双档字号检测（正文 P20 `>= 9.5pt` 对齐 `resume-make.md`，全局最小 `>= 7.5pt`）；
+  - 新增模板演示残留拦截（`示例科技公司`、`sample@example.com`、`188-0000-0000`、`fictional-resume-photo.png` 等命中即判失败并写入经验库）；
+  - 基于 PyMuPDF 行级 bbox 检测双栏/侧栏跨栏跳变与阅读流风险，支持正则校验联系方式及 `--jd` 复核终稿 PDF 关键词覆盖；自检扩至 `12` 项。
+- **2026 Q4 考纲补盲与引用层同步（纯追加，零破坏原有 `cite`）**：
+  - `real-interviews/new-points-2026.md` 扩至 `18` 条、`followup-chains.md` 扩至 `22` 条，并按优先级追加 `ai-product`（`B21`–`B24`）、`ai-solution`（`T21`–`T24`）、`ai-application`（`Q31`–`Q32`）、`ai-algorithm`（`Q29`–`Q30`）、`data`（`T21`–`T22`）；全部如实标注 `suite-owned` / `self_authored`（`2026-12-29`）；
+  - 同步 `atoms-interview-meta.json`（`license-23`/`provenance-18`/`rules-11`）与 `atoms-interview.jsonl`（现 `357` 条原子、`1954` 个 `cite` 指针、`2262` 个共用块指针，全过 `gate.py atoms`）。
+- **文档与体检对齐**：更新 `lj-career-skill/SKILL.md`、`resume-make.md`、`templates/README.md`（补模板 ATS 分级）、`real-interviews/index.md`、`commands/lj-career.md` 与 `audit.py`（新增 `career_cli` 检查，上调 `resume_qa` 与引用层下限）。
+
 ## v2.15.0（2026-12-28）
 
 落地按需本地存档回源（`grounding.py --hydrate`）、单域名故障熔断与退避机制，并退役 10 条经实网核实属于 URL 串页错配的吉林历史重复记录。
